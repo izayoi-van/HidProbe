@@ -1,0 +1,26 @@
+# Visual Studio 和 MSBuild
+.vs/
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.pdb
+*.exe
+*.dll
+*.binlog
+*.zip
+
+# 本地检测报告与抓包
+HID_*.txt
+MI01_*.txt
+*.pcap
+*.pcapng
+*.log
+
+# 系统文件
+Thumbs.db
+Desktop.ini
+.DS_Store
