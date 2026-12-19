@@ -2,6 +2,8 @@
 
 HidProbe is a Windows desktop tool for inspecting HID input reports from barcode scanners, wireless receivers, and other devices. Compare idle traffic with reports captured during a scan to see whether a specific interface carries barcode data.
 
+**[Download HidProbe.exe for Windows (latest version)](https://github.com/izayoi-van/HidProbe/releases/latest/download/HidProbe.exe)** · [Release notes](https://github.com/izayoi-van/HidProbe/releases/latest)
+
 ## Quick start
 
 1. Run `HidProbe.exe`. Choose a device by its product name and VID/PID, then select an interface and HID collection. **View interface details** (查看接口信息) shows the available collections without starting capture.

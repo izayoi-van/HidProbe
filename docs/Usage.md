@@ -1,6 +1,8 @@
 # HidProbe 使用说明
 
-Windows，需 .NET Framework 4.6.1 或更高版本
+**[下载最新版 HidProbe.exe](https://github.com/izayoi-van/HidProbe/releases/latest/download/HidProbe.exe)** · [查看发行说明](https://github.com/izayoi-van/HidProbe/releases/latest)
+
+适用于 Windows，需安装 .NET Framework 4.6.1 或更高版本。
 
 ## 1. 选择设备与接口
 
