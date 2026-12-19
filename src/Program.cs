@@ -14,8 +14,8 @@ using static HidProbe.Language;
 [assembly: AssemblyTitle("HidProbe")]
 [assembly: AssemblyProduct("HidProbe")]
 [assembly: AssemblyDescription("HID input reports and scan tests / HID 输入报告与扫码测试")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace HidProbe
 {
