@@ -38,6 +38,8 @@ namespace HidProbe
     internal sealed class ProbeForm : Form
     {
         private readonly float zoom;
+        private readonly Icon windowIcon = new Icon(typeof(ProbeForm), "HidProbe.ico");
+        private readonly Icon headerIcon;
         private const int SelectorHeight = 76;
         private readonly Button primary, secondary, refresh;
         private readonly Selector devices, ports, modes, languages;
@@ -59,6 +61,7 @@ namespace HidProbe
 
         internal ProbeForm()
         {
+            Icon = windowIcon;
             AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
             BackColor = Color.FromArgb(243, 247, 249);
@@ -68,6 +71,9 @@ namespace HidProbe
             var area = Screen.PrimaryScreen.WorkingArea;
             using (var canvas = CreateGraphics())
                 zoom = Math.Min(canvas.DpiX / 96f, Math.Min((area.Width - 28) / 844f, (area.Height - 70) / (566f + SelectorHeight)));
+            // Pick the header size once so repaints reuse the same icon.
+            // 根据缩放比例选择标题图标，重绘时复用同一图标。
+            headerIcon = new Icon(windowIcon, Px(48), Px(48));
             ClientSize = new Size(Px(844), Px(566 + SelectorHeight));
             devices = MakeList(28, 114, 286, 590);
             ports = MakeList(330, 114, 364, 560);
@@ -357,7 +363,7 @@ namespace HidProbe
             if (run.Busy || searching || run.Port == null) return;
             inDialog = true;
             try {
-                using (var dialog = new ReportForm(run, zoom)) {
+                using (var dialog = new ReportForm(run, zoom) { Icon = windowIcon }) {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
                     savedPath = dialog.SavedPath;
                     if (dialog.FullSaved) fullReportPath = savedPath;
@@ -402,7 +408,12 @@ namespace HidProbe
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); hotplug.Dispose(); }
+            if (disposing) {
+                timer.Dispose();
+                hotplug.Dispose();
+                headerIcon?.Dispose();
+                windowIcon.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -576,9 +587,7 @@ namespace HidProbe
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.FillRectangle(Brushes.White, Box(0, 0, 844, 78 + SelectorHeight));
-            Card(g, Box(28, 20, 45, 45), Teal, Teal, 10);
-            foreach (int j in new[] {0, 4, 8, 14, 17, 22})
-                g.FillRectangle(Brushes.White, Box(39+j, 32, j%3 == 0 ? 3 : 2, 21));
+            g.DrawIcon(headerIcon, Box(26, 18, 48, 48));
             using (var pen = new Pen(Teal, 1.4f * zoom)) {
                 g.DrawEllipse(pen, Box(403, 34, 18, 18));
                 g.DrawEllipse(pen, Box(408, 34, 8, 18));

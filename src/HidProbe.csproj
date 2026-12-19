@@ -6,6 +6,7 @@
     <ProjectGuid>{FA405405-AC28-4DF4-9FDD-3918EC37F032}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <AssemblyName>HidProbe</AssemblyName>
+    <ApplicationIcon>Assets\HidProbe.ico</ApplicationIcon>
     <RootNamespace>HidProbe</RootNamespace>
     <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -30,6 +31,10 @@
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
+    <EmbeddedResource Include="Assets\HidProbe.ico">
+      <LogicalName>HidProbe.HidProbe.ico</LogicalName>
+    </EmbeddedResource>
+    <None Include="Assets\HidProbe.png" />
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="Language.cs" />
     <Compile Include="Program.cs" />
