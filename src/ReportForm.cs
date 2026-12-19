@@ -3,9 +3,11 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
+using static HidProbe.Language;
 
 namespace HidProbe
 {
+    // Preview and save the same text, only after capture has stopped or for interface details.
     // 仅查看已停止的检测或接口信息。预览和保存使用同一份文本。
     internal sealed class ReportForm : Form
     {
@@ -23,7 +25,7 @@ namespace HidProbe
         {
             this.run = run;
             summary = run.Report(false);
-            Text = "检测报告  ·  HidProbe";
+            Text = T("Test report  ·  HidProbe", "检测报告  ·  HidProbe", "檢測報告  ·  HidProbe");
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
             AutoScaleMode = AutoScaleMode.None;
@@ -39,7 +41,7 @@ namespace HidProbe
                 Padding = new Padding((int)(18 * scale), (int)(14 * scale), 0, 0)
             };
             includePackets = new CheckBox {
-                Text = "完整报告", AutoSize = true, Enabled = run.Finished,
+                Text = T("Full report", "完整报告", "完整報告"), AutoSize = true, Enabled = run.Finished,
                 Margin = new Padding(0, 3, (int)(18 * scale), 0)
             };
             hint = new Label { AutoSize = true, Margin = new Padding(0, 4, 0, 0) };
@@ -47,7 +49,7 @@ namespace HidProbe
             preview = new TextBox {
                 Multiline = true, ReadOnly = true, WordWrap = true, MaxLength = 0,
                 ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = ForeColor,
-                AccessibleName = "报告预览", BorderStyle = BorderStyle.FixedSingle,
+                AccessibleName = T("Report preview", "报告预览", "報告預覽"), BorderStyle = BorderStyle.FixedSingle,
                 Bounds = new Rectangle((int)(18 * scale), top.Height, width - (int)(36 * scale), height - (int)(136 * scale)),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -55,9 +57,9 @@ namespace HidProbe
                 Dock = DockStyle.Bottom, Height = (int)(76 * scale), FlowDirection = FlowDirection.RightToLeft,
                 Padding = new Padding(0, (int)(15 * scale), (int)(15 * scale), 0), WrapContents = false
             };
-            var close = new Button { Text = "关闭", DialogResult = DialogResult.Cancel };
-            var copy = new Button { Text = "复制摘要" };
-            save = new Button { Text = "保存摘要" };
+            var close = new Button { Text = T("Close", "关闭", "關閉"), DialogResult = DialogResult.Cancel };
+            var copy = new Button { Text = T("Copy summary", "复制摘要", "複製摘要") };
+            save = new Button { Text = T("Save summary", "保存摘要", "儲存摘要") };
             foreach (var b in new[] { close, save, copy }) {
                 b.Size = new Size((int)(142 * scale), (int)(40 * scale));
                 b.FlatStyle = FlatStyle.Flat;
@@ -74,9 +76,9 @@ namespace HidProbe
             copy.Click += delegate {
                 try {
                     Clipboard.SetText(summary);
-                    copy.Text = "摘要已复制";
+                    copy.Text = T("Summary copied", "摘要已复制", "已複製摘要");
                 } catch (System.Runtime.InteropServices.ExternalException) {
-                    MessageBox.Show(this, "剪贴板正被占用，请稍后重试。", Text);
+                    MessageBox.Show(this, T("The clipboard is busy. Please try again.", "剪贴板正被占用，请稍后重试。", "剪貼簿使用中，請稍後再試。"), Text);
                 }
             };
             ShowPreview();
@@ -89,11 +91,11 @@ namespace HidProbe
             preview.Text = detailed ? full : summary;
             preview.Select(0, 0);
             preview.ScrollToCaret();
-            save.Text = detailed ? "保存完整报告" : "保存摘要";
+            save.Text = detailed ? T("Save full report", "保存完整报告", "儲存完整報告") : T("Save summary", "保存摘要", "儲存摘要");
             hint.ForeColor = detailed ? Color.FromArgb(148, 78, 6) : Color.FromArgb(69, 95, 113);
-            hint.Text = detailed ? "包含检测日志和原始数据，可能含有扫码内容。复制按钮仅复制摘要。"
-                : run.Finished ? "默认保存摘要，不含原始数据。勾选后可查看并保存完整报告。"
-                : "尚未采集数据，可查看并保存设备和接口信息。";
+            hint.Text = detailed ? T("Raw data may include barcodes. Copy summary excludes all raw data.", "包含检测日志和原始数据，可能含有扫码内容。复制按钮仅复制摘要。", "包含檢測記錄與原始資料，可能含有條碼內容。複製按鈕只會複製摘要。")
+                : run.Finished ? T("The summary excludes raw data. Select Full report to view and save it.", "默认保存摘要，不含原始数据。勾选后可查看并保存完整报告。", "預設儲存摘要，不含原始資料。勾選後可檢視並儲存完整報告。")
+                : T("No data captured yet. You can view and save device and interface details.", "尚未采集数据，可查看并保存设备和接口信息。", "尚未擷取資料，可檢視並儲存裝置和介面資訊。");
         }
 
         private void WriteReport(string path)
@@ -106,10 +108,10 @@ namespace HidProbe
         {
             bool detailed = includePackets.Checked;
             using (var dialog = new SaveFileDialog()) {
-                dialog.Title = detailed ? "保存完整检测报告" : "保存检测摘要";
+                dialog.Title = detailed ? T("Save full report", "保存完整检测报告", "儲存完整檢測報告") : T("Save summary", "保存检测摘要", "儲存檢測摘要");
                 dialog.FileName = "HID_" + (run.Port == null ? "" : run.Port.Device.HardwareId + "_") +
                     run.Created.ToString("yyyyMMdd_HHmmss") + (detailed ? ".txt" : "_summary.txt");
-                dialog.Filter = "文本文件 (*.txt)|*.txt";
+                dialog.Filter = T("Text files (*.txt)|*.txt", "文本文件 (*.txt)|*.txt", "文字檔 (*.txt)|*.txt");
                 dialog.DefaultExt = "txt";
                 dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -117,7 +119,7 @@ namespace HidProbe
                     WriteReport(dialog.FileName);
                     DialogResult = DialogResult.OK;
                 } catch (Exception ex) {
-                    MessageBox.Show(this, "保存失败，请检查目标位置后重试。\r\n" + ex.Message, Text,
+                    MessageBox.Show(this, T("Could not save the report. Check the destination and try again.\r\n", "保存失败，请检查目标位置后重试。\r\n", "儲存失敗，請檢查目標位置後再試。\r\n") + ex.Message, Text,
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }

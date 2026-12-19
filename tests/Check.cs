@@ -196,6 +196,49 @@ namespace HidProbe {
    run.Tick();Expect(run.Finished && !run.Busy,"finish");
    return run;
   }
+  static void TestPreferences(){
+   string file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".txt");
+   try {
+    Expect(Language.ReadPreference(file)==LanguageMode.Simplified,"first launch uses Simplified Chinese");
+    foreach(LanguageMode mode in Enum.GetValues(typeof(LanguageMode))){
+     Expect(Language.SavePreference(file,mode) && Language.ReadPreference(file)==mode,"remember "+mode);
+    }
+    File.WriteAllText(file,"other");
+    Expect(Language.ReadPreference(file)==LanguageMode.Simplified,"unknown preference falls back to Chinese");
+    Expect(!Language.SavePreference(null,LanguageMode.English),"missing settings folder handled");
+   } finally {File.Delete(file);}
+  }
+  static void TestLanguage(){
+   Expect(Language.Mode==LanguageMode.Simplified,"Chinese by default");
+   var denied=Target(mi:"");
+   denied.ProblemText=Language.Pair("Access denied.","拒绝访问。","拒絕存取。");
+   var blocked=Scan(denied);
+   var device=Target(problem:"设备忙 {0}");
+   device.ProductName="扫描器 A";
+   var external=Scan(device);
+   var run=Fake(new[]{"000",@"\000026abcdef","MI01-7K39"});
+   string original=run.Report();
+   Expect(blocked.Blocked=="拒绝访问。" && blocked.Port.Name=="无 MI 编号","Chinese interface details");
+   Expect(original.Contains("完整报告") && original.Contains("已匹配"),"captured in Chinese");
+   try {
+    Language.Mode=LanguageMode.English;
+    string report=run.Report(),summary=run.Report(false);
+    Expect(!report.Any(c=>c>='\u4e00' && c<='\u9fff'),"English report includes localized log and sample markers");
+    Expect(report.Contains("Full report") && run.SampleStatus(1)=="Matched" && run.Summary().Contains("3"),"English result");
+    Expect(report.Contains(@"\000026abcdef") && report.Contains("05 30 30 30 00 00") && run.MatchedCount==3,"scan evidence unchanged");
+    Expect(summary.Contains("MI_01") && summary.Contains(run.Summary()) && summary.Contains(run.NextStep()),"English summary includes results");
+    Expect(!summary.Contains("HEX=") && !summary.Contains(@"\000026abcdef"),"English summary excludes raw data");
+    Privacy(report,"English report");
+    Expect(blocked.Blocked=="Access denied." && blocked.Port.Name=="No MI number" && blocked.Report().Contains(blocked.Blocked),"existing blocked interface in English");
+    Language.Mode=LanguageMode.Traditional;
+    string traditional=run.Report();
+    Expect(traditional.Contains("完整報告") && traditional.Contains("[檢測過程]") && run.SampleStatus(1)=="已符合","Traditional Chinese results");
+    Expect(traditional.Contains(@"\000026abcdef") && !run.Report(false).Contains(@"\000026abcdef"),"Traditional report preserves raw data only in full report");
+    Expect(blocked.Blocked=="拒絕存取。" && blocked.Port.Name=="無 MI 編號","Traditional interface details");
+    Expect(external.Port.Device.ToString().Contains("扫描器 A") && external.Summary()=="设备忙 {0}","preserve device names and external errors");
+   } finally {Language.Mode=LanguageMode.Simplified;}
+   Expect(run.Report()==original && blocked.Blocked=="拒绝访问。","restoring Chinese preserves the complete report");
+  }
   static void TestPhases(){
    var success=Fake(TestCodes.Text);
    Expect(success.Count==3 && success.Summary().Contains("3 组"),"positive response");
@@ -321,6 +364,19 @@ namespace HidProbe {
     Expect(report.Contains("MI_04") && !report.Contains("MI_01") && report.Contains("1234") && report.Contains("ABCD"),"raw report target");
     Expect(!report.Contains("人工确认扫码") && !report.Contains("静置对照"),"raw not QR diagnostics");
     if(qty>0) Expect(report.Contains("05 64 69 67 69 74") && report.Contains(qty>120?"digit_299":"digit_0"),"raw HEX/ASCII");
+    if(qty==3){
+     string[] packets=run.Recent.ToArray();
+     try {
+      Language.Mode=LanguageMode.English;
+      string english=run.Report();
+      Expect(english!=report && packets.All(p=>english.Contains(p)) && run.Recent.SequenceEqual(packets),"raw language switch preserves packets");
+      Language.Mode=LanguageMode.Traditional;
+      string traditional=run.Report();
+      Expect(traditional.Contains("原始資料") && packets.All(p=>traditional.Contains(p)),"Traditional raw view retains packets");
+      Expect(english.Contains("manual raw stop") && !run.Report(false).Contains("digit_"),"preserve stop reason and exclude raw data from summary");
+     } finally {Language.Mode=LanguageMode.Simplified;}
+     Expect(run.Report()==report,"restore raw report in Chinese");
+    }
     Console.WriteLine("raw "+qty+" = "+run.Summary());
    }
   }
@@ -405,7 +461,7 @@ namespace HidProbe {
    }
   }
   public static int Main(){
-    TestFiltering();TestAbi();TestPhases();TestBytes();TestMore();
+    TestPreferences();TestLanguage();TestFiltering();TestAbi();TestPhases();TestBytes();TestMore();
     TestSelection();TestRaw();
     for(int i=0;i<7;i++)Pipe(i);
     Console.WriteLine("Total="+n+" failures="+failed);

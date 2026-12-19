@@ -31,6 +31,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Compile Include="AssemblyInfo.cs" />
+    <Compile Include="Language.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="ReportForm.cs" />
     <Compile Include="HidDevice.cs" />

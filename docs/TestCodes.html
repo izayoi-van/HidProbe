@@ -4,12 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>HidProbe · 扫码测试卡</title>
+<title>HidProbe · 扫码测试卡 / 掃描測試卡 / Scan test card</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#132943;background:#f2f6fa;font:16px/1.65 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
 main{width:94%;max-width:1040px;margin:0 auto;padding:clamp(22px,5vh,62px) 0 18px}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #cad8e4;padding-bottom:13px;color:#425d75;font-size:14px}
+main>input{position:absolute;width:1px;height:1px;opacity:0}
+.languages{display:flex;background:#fff;border:1px solid #bccedc;border-radius:8px;padding:2px}
+label{padding:4px 12px;border-radius:6px;color:#005669;cursor:pointer}
+#zh:checked~header [for=zh],#tw:checked~header [for=tw],#en:checked~header [for=en]{background:#006d7b;color:white;font-weight:700}
+#zh:checked~* [lang]:not(label):not([lang=zh-CN]),
+#tw:checked~* [lang]:not(label):not([lang=zh-TW]),
+#en:checked~* [lang]:not(label):not([lang=en]){display:none}
 header b{display:flex;align-items:center;color:#005a70;letter-spacing:.04em}
 header b:before{content:"";display:inline-block;height:16px;width:26px;margin-right:10px;background:repeating-linear-gradient(to right,#006c7d 0 3px,transparent 3px 5px,#006c7d 5px 6px,transparent 6px 8px)}
 h1{font-size:clamp(24px,3.2vw,34px);margin:22px 0 5px;line-height:1.35}
@@ -18,10 +25,10 @@ strong{color:#005e70}
 .codes{display:flex;gap:18px;margin:22px 0 16px}
 article{flex:1;min-width:0;border:1px solid #cfdee9;border-radius:16px;background:white;text-align:center;padding:18px 10px 13px;box-shadow:0 8px 15px #0f375109}
 a{color:inherit;text-decoration:none}
-a:focus-visible{outline:3px solid #1f72b6;outline-offset:4px;border-radius:5px}
+#zh:focus-visible~header [for=zh],#tw:focus-visible~header [for=tw],#en:focus-visible~header [for=en],a:focus-visible{outline:3px solid #1f72b6;outline-offset:4px;border-radius:5px}
 .open{display:flex;flex-direction:column;align-items:center;cursor:zoom-in}
 h2{display:flex;align-items:center;gap:9px;margin:0 auto 10px;font-size:16px;line-height:30px;font-weight:600}
-h2 span{width:30px;border-radius:50%;background:#006d7b;color:white;font:700 15px/30px system-ui,sans-serif}
+h2 span:first-child{width:30px;border-radius:50%;background:#006d7b;color:white;font:700 15px/30px system-ui,sans-serif}
 svg{width:232px;max-width:100%;height:auto;background:#fff;display:block;forced-color-adjust:none}
 code{font:700 24px/1.3 "Consolas","Courier New",monospace;letter-spacing:.02em;display:block;color:#112944;margin-top:6px}
 small{color:#48687d;font-size:13px;margin:8px 0 0}
@@ -30,7 +37,7 @@ footer{padding:13px 18px;border-radius:10px;background:#e0ecf2;font-size:14px;co
 footer b{color:#005669;margin-right:8px}
 @media screen and (max-width:690px){
 main{max-width:440px;width:90%}.codes{display:block}article{margin:16px auto}svg{width:261px}
-header{font-size:13px}p{font-size:15px}
+header{font-size:13px}label{padding:5px 9px}p{font-size:15px}
 }
 @media screen{
 article:target{position:fixed;z-index:3;top:0;bottom:0;left:0;right:0;margin:0;padding:16px;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto}
@@ -44,54 +51,79 @@ nav a:last-child{background:#006d7b;color:white}
 }
 @page{size:A4 landscape;margin:14mm}
 @media print{
-body{background:white;color:black;font-size:11pt}main{padding:0;width:100%;max-width:none}h1{font-size:20pt;margin:12pt 0 4pt}
-.codes{gap:6mm;margin:8mm 0}article{box-shadow:none;break-inside:avoid;padding:5mm 2mm}
+main>input,.languages{display:none}body{background:white;color:black;font-size:11pt;line-height:1.5}main{padding:0;width:100%;max-width:none}h1{font-size:20pt;margin:12pt 0 4pt}
+.codes{gap:6mm;margin:6mm 0}article{box-shadow:none;break-inside:avoid;padding:5mm 2mm}
 svg{width:62mm}small,nav{display:none}code{font-size:17pt}
-header b:before{display:none}h2 span{color:#005e70;background:none;border:1px solid #005e70;line-height:28px}
-footer{padding:10pt 0;border-top:1px solid #cfdee9;border-radius:0;background:none}
+header b:before{display:none}h2 span:first-child{color:#005e70;background:none;border:1px solid #005e70;line-height:28px}
+footer{padding:7pt 0;border-top:1px solid #cfdee9;border-radius:0;background:none}
 }
 </style>
 </head>
 <body>
 <main id="all">
-<header><b>HidProbe &nbsp; HID 设备检测</b><span>扫码测试</span></header>
-<h1>扫码测试卡（备用打印版）</h1>
+<input type="radio" name="language" id="zh" autocomplete="off" checked>
+<input type="radio" name="language" id="tw" autocomplete="off">
+<input type="radio" name="language" id="en" autocomplete="off">
+<header>
+<b>HidProbe &nbsp; <span lang="zh-CN">HID 设备检测</span><span lang="zh-TW">HID 裝置檢測</span><span lang="en">HID diagnostics</span></b>
+<span lang="zh-CN">扫码测试</span><span lang="zh-TW">掃描測試</span><span lang="en">Scan test</span>
+<div class="languages"><label for="zh">简体中文</label><label for="tw" lang="zh-TW">繁體中文</label><label for="en" lang="en">English</label></div>
+</header>
+<h1 id="title"><span lang="zh-CN">扫码测试卡（备用打印版）</span><span lang="zh-TW">掃描測試卡（備用列印版）</span><span lang="en">Printable scan test card</span></h1>
+<div>
+<div lang="zh-CN">
 <p>检测工具会逐个显示测试码。若扫码枪无法识别屏幕上的码，可打印本页，扫描与工具当前显示内容相同的码。</p>
 <p>请保持检测工具在前台。选好设备和接口，切换到「扫码测试」，点击<strong>「开始检测」</strong>后先静置 3 秒，再按工具提示逐个扫码，每个码只扫一次。</p>
 <p>每次扫完等约 2 秒，用鼠标点击<strong>「已扫码，下一码」</strong>。最后一码扫完也等约 2 秒，再点<strong>「完成检测」</strong>。</p>
-<section class="codes" aria-label="扫码测试卡">
+</div>
+<div lang="zh-TW">
+<p>檢測工具會逐一顯示測試條碼。若掃描器無法讀取螢幕上的條碼，可列印本頁，掃描與工具目前顯示內容相同的條碼。</p>
+<p>請將檢測工具保持在前景。選好裝置和介面，切換至「掃描測試」，按一下<strong>「開始檢測」</strong>後先靜置 3 秒，再依照提示逐一掃描，每個條碼只掃描一次。</p>
+<p>每次掃描後請等約 2 秒，再用滑鼠按一下<strong>「下一個條碼」</strong>。掃描最後一個條碼後也請等約 2 秒，再按一下<strong>「完成檢測」</strong>。</p>
+</div>
+<div lang="en">
+<p>If your scanner cannot read the screen, print this page. Scan only the code currently shown in HidProbe.</p>
+<p>Keep HidProbe in front. Select your device and interface, choose <strong>Scan test</strong> and click <strong>Start</strong>. Wait 3 seconds before scanning.</p>
+<p>Scan each code once. Wait about 2 seconds after each scan, then click <strong>Next code</strong> with the mouse. For the last code, click <strong>Finish</strong>.</p>
+</div>
+</div>
+<section class="codes" aria-labelledby="title">
 <article id="code1">
-<a class="open" href="#code1" aria-label="放大第 1 个二维码 000">
-<h2><span>1</span>纯数字</h2>
+<a class="open" href="#code1" aria-labelledby="title1 value1 zoom1">
+<h2 id="title1"><span>1</span><span lang="zh-CN">纯数字</span><span lang="zh-TW">純數字</span><span lang="en">Digits</span></h2>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="232" height="232" shape-rendering="crispEdges" role="img" aria-label="000">
 <rect width="29" height="29" fill="#fff"/><path d="M4 4h7v1h-7zM12 4h2v1h-2zM15 4h2v1h-2zM18 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM13 5h4v1h-4zM18 5h1v1h-1zM24 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h2v1h-2zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h3v1h-3zM24 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h1v1h-1zM14 7h3v1h-3zM18 7h1v1h-1zM20 7h3v1h-3zM24 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM18 8h1v1h-1zM20 8h3v1h-3zM24 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM18 9h1v1h-1zM24 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h7v1h-7zM12 11h2v1h-2zM15 11h2v1h-2zM5 12h1v1h-1zM7 12h1v1h-1zM9 12h5v1h-5zM15 12h1v1h-1zM17 12h3v1h-3zM21 12h2v1h-2zM24 12h1v1h-1zM5 13h3v1h-3zM13 13h1v1h-1zM16 13h2v1h-2zM19 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM5 14h1v1h-1zM8 14h1v1h-1zM10 14h4v1h-4zM15 14h1v1h-1zM18 14h3v1h-3zM22 14h3v1h-3zM7 15h2v1h-2zM11 15h4v1h-4zM16 15h5v1h-5zM23 15h2v1h-2zM7 16h2v1h-2zM10 16h3v1h-3zM14 16h6v1h-6zM22 16h1v1h-1zM24 16h1v1h-1zM12 17h7v1h-7zM20 17h1v1h-1zM22 17h1v1h-1zM4 18h7v1h-7zM12 18h2v1h-2zM15 18h2v1h-2zM18 18h1v1h-1zM20 18h2v1h-2zM23 18h2v1h-2zM4 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM22 19h2v1h-2zM4 20h1v1h-1zM6 20h3v1h-3zM10 20h1v1h-1zM14 20h1v1h-1zM17 20h2v1h-2zM22 20h3v1h-3zM4 21h1v1h-1zM6 21h3v1h-3zM10 21h1v1h-1zM12 21h3v1h-3zM17 21h3v1h-3zM23 21h2v1h-2zM4 22h1v1h-1zM6 22h3v1h-3zM10 22h1v1h-1zM13 22h3v1h-3zM17 22h3v1h-3zM21 22h2v1h-2zM24 22h1v1h-1zM4 23h1v1h-1zM10 23h1v1h-1zM12 23h1v1h-1zM14 23h3v1h-3zM19 23h1v1h-1zM21 23h1v1h-1zM23 23h1v1h-1zM4 24h7v1h-7zM14 24h1v1h-1zM17 24h1v1h-1zM19 24h1v1h-1zM22 24h1v1h-1z" fill="#000"/>
 </svg>
-<code>000</code><small>点击放大</small>
+<code id="value1">000</code><small id="zoom1"><span lang="zh-CN">点击放大</span><span lang="zh-TW">點選放大</span><span lang="en">Zoom in</span></small>
 </a>
-<nav><a href="#all">查看全部</a><a href="#code2">下一个码 →</a></nav>
+<nav><a href="#all"><span lang="zh-CN">查看全部</span><span lang="zh-TW">檢視全部</span><span lang="en">All codes</span></a><a href="#code2"><span lang="zh-CN">下一个码</span><span lang="zh-TW">下一個條碼</span><span lang="en">Next code</span> →</a></nav>
 </article>
 <article id="code2">
-<a class="open" href="#code2" aria-label="放大第 2 个二维码 abcdef">
-<h2><span>2</span>小写字母</h2>
+<a class="open" href="#code2" aria-labelledby="title2 value2 zoom2">
+<h2 id="title2"><span>2</span><span lang="zh-CN">小写字母</span><span lang="zh-TW">小寫字母</span><span lang="en">Lowercase letters</span></h2>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="232" height="232" shape-rendering="crispEdges" role="img" aria-label="abcdef">
 <rect width="29" height="29" fill="#fff"/><path d="M4 4h7v1h-7zM13 4h1v1h-1zM18 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM14 6h3v1h-3zM18 6h1v1h-1zM20 6h3v1h-3zM24 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h4v1h-4zM18 7h1v1h-1zM20 7h3v1h-3zM24 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h2v1h-2zM15 8h1v1h-1zM18 8h1v1h-1zM20 8h3v1h-3zM24 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM15 9h2v1h-2zM18 9h1v1h-1zM24 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h7v1h-7zM12 11h4v1h-4zM5 12h1v1h-1zM7 12h4v1h-4zM12 12h3v1h-3zM16 12h3v1h-3zM20 12h2v1h-2zM23 12h1v1h-1zM4 13h1v1h-1zM6 13h2v1h-2zM11 13h3v1h-3zM15 13h2v1h-2zM18 13h1v1h-1zM20 13h1v1h-1zM22 13h1v1h-1zM5 14h3v1h-3zM10 14h1v1h-1zM13 14h1v1h-1zM16 14h3v1h-3zM20 14h2v1h-2zM23 14h2v1h-2zM6 15h1v1h-1zM11 15h1v1h-1zM13 15h1v1h-1zM15 15h2v1h-2zM22 15h2v1h-2zM6 16h1v1h-1zM9 16h2v1h-2zM12 16h1v1h-1zM14 16h1v1h-1zM18 16h1v1h-1zM21 16h1v1h-1zM23 16h2v1h-2zM12 17h1v1h-1zM15 17h2v1h-2zM22 17h2v1h-2zM4 18h7v1h-7zM13 18h3v1h-3zM17 18h5v1h-5zM4 19h1v1h-1zM10 19h1v1h-1zM12 19h2v1h-2zM17 19h1v1h-1zM21 19h2v1h-2zM4 20h1v1h-1zM6 20h3v1h-3zM10 20h1v1h-1zM12 20h2v1h-2zM15 20h1v1h-1zM18 20h1v1h-1zM21 20h1v1h-1zM23 20h2v1h-2zM4 21h1v1h-1zM6 21h3v1h-3zM10 21h1v1h-1zM12 21h2v1h-2zM15 21h2v1h-2zM22 21h1v1h-1zM4 22h1v1h-1zM6 22h3v1h-3zM10 22h1v1h-1zM14 22h1v1h-1zM18 22h1v1h-1zM20 22h5v1h-5zM4 23h1v1h-1zM10 23h1v1h-1zM12 23h3v1h-3zM17 23h3v1h-3zM21 23h4v1h-4zM4 24h7v1h-7zM13 24h3v1h-3zM20 24h1v1h-1z" fill="#000"/>
 </svg>
-<code>abcdef</code><small>点击放大</small>
+<code id="value2">abcdef</code><small id="zoom2"><span lang="zh-CN">点击放大</span><span lang="zh-TW">點選放大</span><span lang="en">Zoom in</span></small>
 </a>
-<nav><a href="#all">查看全部</a><a href="#code3">下一个码 →</a></nav>
+<nav><a href="#all"><span lang="zh-CN">查看全部</span><span lang="zh-TW">檢視全部</span><span lang="en">All codes</span></a><a href="#code3"><span lang="zh-CN">下一个码</span><span lang="zh-TW">下一個條碼</span><span lang="en">Next code</span> →</a></nav>
 </article>
 <article id="code3">
-<a class="open" href="#code3" aria-label="放大第 3 个二维码 MI01-7K39">
-<h2><span>3</span>字母、数字和符号</h2>
+<a class="open" href="#code3" aria-labelledby="title3 value3 zoom3">
+<h2 id="title3"><span>3</span><span lang="zh-CN">字母、数字和符号</span><span lang="zh-TW">字母、數字和符號</span><span lang="en">Letters, digits and symbols</span></h2>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="232" height="232" shape-rendering="crispEdges" role="img" aria-label="MI01-7K39">
 <rect width="29" height="29" fill="#fff"/><path d="M4 4h7v1h-7zM12 4h2v1h-2zM15 4h2v1h-2zM18 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h2v1h-2zM15 5h2v1h-2zM18 5h1v1h-1zM24 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM18 6h1v1h-1zM20 6h3v1h-3zM24 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h1v1h-1zM14 7h3v1h-3zM18 7h1v1h-1zM20 7h3v1h-3zM24 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h3v1h-3zM18 8h1v1h-1zM20 8h3v1h-3zM24 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h3v1h-3zM18 9h1v1h-1zM24 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h7v1h-7zM12 11h2v1h-2zM16 11h1v1h-1zM5 12h2v1h-2zM8 12h1v1h-1zM10 12h2v1h-2zM13 12h1v1h-1zM18 12h1v1h-1zM20 12h5v1h-5zM13 13h1v1h-1zM16 13h1v1h-1zM18 13h2v1h-2zM21 13h1v1h-1zM23 13h1v1h-1zM5 14h1v1h-1zM8 14h4v1h-4zM14 14h1v1h-1zM20 14h1v1h-1zM22 14h1v1h-1zM24 14h1v1h-1zM5 15h3v1h-3zM11 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM18 15h2v1h-2zM21 15h1v1h-1zM24 15h1v1h-1zM6 16h3v1h-3zM10 16h1v1h-1zM12 16h2v1h-2zM16 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM22 16h2v1h-2zM12 17h1v1h-1zM17 17h1v1h-1zM19 17h3v1h-3zM24 17h1v1h-1zM4 18h7v1h-7zM12 18h2v1h-2zM17 18h2v1h-2zM20 18h2v1h-2zM4 19h1v1h-1zM10 19h1v1h-1zM13 19h2v1h-2zM17 19h1v1h-1zM22 19h2v1h-2zM4 20h1v1h-1zM6 20h3v1h-3zM10 20h1v1h-1zM12 20h2v1h-2zM15 20h1v1h-1zM17 20h2v1h-2zM22 20h3v1h-3zM4 21h1v1h-1zM6 21h3v1h-3zM10 21h1v1h-1zM13 21h2v1h-2zM18 21h1v1h-1zM20 21h1v1h-1zM22 21h2v1h-2zM4 22h1v1h-1zM6 22h3v1h-3zM10 22h1v1h-1zM12 22h1v1h-1zM14 22h1v1h-1zM16 22h1v1h-1zM20 22h2v1h-2zM24 22h1v1h-1zM4 23h1v1h-1zM10 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM18 23h2v1h-2zM21 23h1v1h-1zM23 23h2v1h-2zM4 24h7v1h-7zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h2v1h-2zM21 24h2v1h-2zM24 24h1v1h-1z" fill="#000"/>
 </svg>
-<code>MI01-7K39</code><small>点击放大</small>
+<code id="value3">MI01-7K39</code><small id="zoom3"><span lang="zh-CN">点击放大</span><span lang="zh-TW">點選放大</span><span lang="en">Zoom in</span></small>
 </a>
-<nav><a href="#code2">上一个码</a><a href="#all">完成</a></nav>
+<nav><a href="#code2"><span lang="zh-CN">上一个码</span><span lang="zh-TW">上一個條碼</span><span lang="en">Previous code</span></a><a href="#all"><span lang="zh-CN">完成</span><span lang="zh-TW">完成</span><span lang="en">Done</span></a></nav>
 </article>
 </section>
-<footer><b>仅用测试码</b>请勿扫描含个人信息或生产数据的条码。完成后可直接查看判读结果。需要保存时，点击「查看 / 保存报告」。</footer>
+<footer>
+<span lang="zh-CN"><b>仅用测试码</b>请勿扫描含个人信息或生产数据的条码。完成后可直接查看判读结果。需要保存时，点击「查看 / 保存报告」。</span>
+<span lang="zh-TW"><b>僅用測試條碼</b>請勿掃描含有個人資訊或生產資料的條碼。完成後即可檢視判讀結果。若要儲存，請按一下「檢視 / 儲存報告」。</span>
+<span lang="en"><b>Use test codes only.</b> Avoid personal or production data. Review your results in HidProbe and click <strong>View / save report</strong> to save them.</span>
+</footer>
 </main>
 </body>
 </html>

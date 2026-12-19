@@ -6,7 +6,9 @@ HidProbe is a Windows desktop tool for inspecting HID input reports from barcode
 
 ## Quick start
 
-1. Run `HidProbe.exe`. Choose a device by its product name and VID/PID, then select an interface and HID collection. **View interface details** (查看接口信息) shows the available collections without starting capture.
+HidProbe starts in Simplified Chinese. Use the language menu at the top of the window to choose **简体中文**, **繁體中文**, or **English** before or after a test. Switching languages keeps the selected interface and captured data. The preview and new reports use the selected language.
+
+1. Run `HidProbe.exe`. Choose a device by its product name and VID/PID, then select an interface and HID collection. **Interface details** (查看接口信息) shows the available collections without starting capture.
 2. Select a mode and click **Start** (开始检测). Capture stops after two minutes at most. Both modes work offline.
 3. Review the result in the window. **View / save report** (查看 / 保存报告) opens a preview. Saving a file is optional.
 
@@ -15,7 +17,7 @@ HidProbe is a Windows desktop tool for inspecting HID input reports from barcode
 | Scan test (扫码测试) | Leave the scanner idle for three seconds. Scan `000`, `abcdef`, and `MI01-7K39` in order. Wait two seconds after each scan and confirm with the mouse. | Check which samples appeared only during the corresponding scan. |
 | Raw data (原始数据) | Operate the device and compare the incoming bytes. Pause the live view to inspect a packet while capture continues. Click **Stop** (停止采集) to finish. | Watch for changes in the report ID, length, or payload. |
 
-The interface and [user guide](docs/Usage.md) are in Chinese. If the scanner has trouble reading the screen, download the [printable test card](docs/TestCodes.html), open it in a browser, and print it.
+For more details, see the [Simplified Chinese guide](docs/Usage.md). If the scanner has trouble reading the screen, download the [printable test card](docs/TestCodes.html), open it in a browser, choose a language, and print it.
 
 ## Build
 
@@ -37,7 +39,7 @@ After building the solution, run the console test suite from the repository root
 .\tests\bin\Release\HidProbe.Tests.exe
 ```
 
-The tests use simulated devices and local named pipes to check interface filtering, device selection, sample matching, report generation, and interrupted reads. Exit code `0` indicates success. Use a physical scanner to verify how a specific device reports scans.
+The tests use simulated devices and local named pipes to check interface filtering, device selection, sample matching, language switching, report generation, and interrupted reads. Exit code `0` indicates success. Use a physical scanner to verify how a specific device reports scans.
 
 ## Choosing an interface
 
@@ -52,6 +54,8 @@ The tests use simulated devices and local named pipes to check interface filteri
 - Raw mode shows the latest 10 reports during capture and keeps the latest 120 when stopped. Each entry displays up to 512 bytes. The first byte is the report ID. The ASCII preview starts at the second byte.
 
 ## Reports and privacy
+
+HidProbe remembers the language selection in `%LOCALAPPDATA%\HidProbe\language.txt` for the current Windows user. This file stores only the language code.
 
 The preview opens with a **summary** containing the timestamp, device and interface identifiers, counts, and result. **Copy summary** (复制摘要) copies only that summary, even when the full report is visible.
 
