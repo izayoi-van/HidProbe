@@ -68,7 +68,7 @@ namespace HidProbe
                 buttons.Controls.Add(b);
             }
             showIdentifiers = new CheckBox {
-                Text = T("Paths and serial numbers (preview only)", "显示路径和序列号（仅预览）", "顯示路徑和序號（僅預覽）"),
+                Text = T("Paths and serials (preview only)", "显示路径和序列号（仅预览）", "顯示路徑和序號（僅預覽）"),
                 AutoSize = true, Enabled = run.Port != null, Margin = new Padding(0, (int)(12 * scale), (int)(16 * scale), 0)
             };
             buttons.Controls.Add(showIdentifiers);
