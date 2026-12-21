@@ -70,7 +70,7 @@ namespace HidProbe
             // Freeze the packet references while paused. Only the counters follow the capture.
             // 暂停显示时固定报文快照，统计数据仍随采集更新。
             lock (run) {
-                long elapsed = run.Elapsed;
+                long elapsed = run.InPhase;
                 if (run.Finished) bytesPerSecond = elapsed == 0 ? 0 : run.ReceivedBytes * 1000 / elapsed;
                 else if (elapsed - rateTime >= 1000) {
                     bytesPerSecond = (run.ReceivedBytes - rateBytes) * 1000 / (elapsed - rateTime);

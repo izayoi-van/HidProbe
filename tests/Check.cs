@@ -486,6 +486,28 @@ namespace HidProbe {
    Expect(large.ToString().Contains(" 41 ...  ASCII=") && large.ToString().EndsWith("A"),"combined view capped at 512");
   }
   static void TestRaw(){
+   var timed=new ProbeRun(Port(Target(),Target(col:"COL02")),true);
+   Set(timed,"stop",new ManualResetEvent(false));
+   SetElapsed(timed,5000);
+   Expect(timed.InPhase==0,"raw rate excludes opening time");
+   var receive=OpenChannel(timed,1);
+   SetElapsed(timed,5500);OpenChannel(timed,2);
+   Expect(timed.InPhase==500,"second collection does not reset rate timing");
+   SetElapsed(timed,6000);
+   for(int i=0;i<20;i++)receive(new byte[50]);
+   timed.RequestStop("stop",byUser:true);
+   SetElapsed(timed,6100);receive(new byte[50]);
+   Expect(timed.InPhase==1000 && timed.ReceivedBytes==1000,"freeze raw rate at stop");
+   SetElapsed(timed,10000);Set(timed,"ended",2);timed.Tick();
+   Expect(timed.Finished && timed.InPhase==1000 && timed.Elapsed==10000,"late UI tick leaves capture duration unchanged");
+   var gap=new ProbeRun(Port(Target(),Target(col:"COL02")),true);
+   Set(gap,"stop",new ManualResetEvent(false));OpenChannel(gap,1);
+   Set(gap,"ended",1);gap.Segments[0].Ended=1000;
+   SetElapsed(gap,4000);
+   Expect(gap.InPhase==1000,"pending collection cannot extend raw receive time");
+   OpenChannel(gap,2);SetElapsed(gap,5000);
+   gap.RequestStop("stop");Set(gap,"ended",2);gap.Tick();
+   Expect(gap.InPhase==2000,"only count intervals with an active reader");
    foreach(bool raw in new[]{true,false}){
     var multi=new ProbeRun(Port(Target(),Target(col:"COL02")),raw);
     Set(multi,"stop",new ManualResetEvent(false));

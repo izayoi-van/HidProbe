@@ -105,6 +105,7 @@ namespace HidProbe
         internal readonly Queue<RawPacket> Recent = new Queue<RawPacket>();
         internal long ReceivedBytes { get; private set; }
         private int rawCount;
+        private long rawIdleMs;
         internal readonly Segment[] Segments = { new Segment(), new Segment(), new Segment(), new Segment() };
         private readonly List<HidTarget> candidates;
         private readonly List<LocalizedText> events = new List<LocalizedText>();
@@ -131,7 +132,18 @@ namespace HidProbe
         internal int Eligible { get { return candidates.Count; } }
         internal bool Busy { get { return stop != null; } }
         internal long Elapsed { get { return clock.ElapsedMilliseconds; } }
-        internal long InPhase { get { return Phase < 0 ? 0 : Elapsed - Segments[Phase].Started; } }
+        internal long InPhase
+        {
+            get {
+                if (Phase < 0) return 0;
+                var segment = Segments[Phase];
+                if (!Raw) return Elapsed - segment.Started;
+                // Only count time when reports can be accepted, including during a paused view.
+                // 仅统计可接收报文的时段，暂停显示时仍在采集。
+                long end = Stopping || Finished || openedOrFailed == ended ? segment.Ended : Elapsed;
+                return Math.Max(0, Math.Min(end, MaxMs) - segment.Started - rawIdleMs);
+            }
+        }
 
         internal ProbeRun(HidPort port, bool raw, LocalizedText issue = null)
         {
@@ -200,6 +212,8 @@ namespace HidProbe
                         // Raw reports start with the first reader. Scans need a shared idle baseline.
                         // 原始模式从首个集合就绪时收包，扫码模式等待所有集合再统一静置。
                         if (Raw ? Ready == 1 : openedOrFailed == Eligible) BeginPhase(0);
+                        else if (Raw && openedOrFailed == ended + 1)
+                            rawIdleMs += Elapsed - Segments[0].Ended;
                     }
                 }, delegate(byte[] packet) {
                     lock (this) {
@@ -227,6 +241,10 @@ namespace HidProbe
             } finally {
                 lock (this) {
                     ended++;
+                    // An interface still opening cannot receive reports after the last active reader exits.
+                    // 最后一个正在读取的集合退出后，仍在打开的集合暂时无法收包。
+                    if (Raw && reading && !Stopping && openedOrFailed == ended)
+                        Segments[0].Ended = Elapsed;
                     if (!reading && !Stopping && ++openedOrFailed == Eligible && !Raw && Ready > 0)
                         BeginPhase(0);
                     Log(Pair($"HID-{channel} stopped.", $"HID-{channel} 已停止。", $"HID-{channel} 已停止。"));
@@ -311,7 +329,7 @@ namespace HidProbe
                 why = LimitReason();
                 byUser = false;
             }
-            if (Phase >= 0) Segments[Phase].Ended = now;
+            if (Phase >= 0 && (!Raw || openedOrFailed > ended)) Segments[Phase].Ended = now;
             Stopping = true;
             captureLimit?.Dispose();
             stoppedByUser = byUser;
