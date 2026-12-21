@@ -316,7 +316,7 @@ namespace HidProbe
                 return;
             }
             lock (run) {
-                if (run.Raw) run.RequestStop(Pair("Raw capture stopped", "结束原始数据采集", "結束原始資料擷取"));
+                if (run.Raw) run.RequestStop(Pair("Raw capture stopped", "结束原始数据采集", "結束原始資料擷取"), byUser: true);
                 else run.Confirm();
             }
             UpdateControls();
@@ -341,7 +341,7 @@ namespace HidProbe
         {
             if (run.Busy) {
                 if (run.Raw) paused = !paused;
-                else lock (run) run.RequestStop(Pair("Stopped before all steps were complete", "手动停止，未完成全部步骤", "手動停止，未完成所有步驟"));
+                else lock (run) run.RequestStop(Pair("Stopped before all steps were complete", "手动停止，未完成全部步骤", "手動停止，未完成所有步驟"), byUser: true);
                 UpdateControls();
             } else if (run.Finished) StartTest();
             else ViewReport();
@@ -397,7 +397,7 @@ namespace HidProbe
             if (run.Busy) {
                 e.Cancel = true;
                 closing = true;
-                lock (run) run.RequestStop(Pair("Window closed", "关闭窗口", "關閉視窗"));
+                lock (run) run.RequestStop(Pair("Window closed", "关闭窗口", "關閉視窗"), byUser: true);
                 UpdateControls();
             } else if (NeedsConfirmation && e.CloseReason == CloseReason.UserClosing) {
                 e.Cancel = !ConfirmDiscard();
@@ -569,6 +569,7 @@ namespace HidProbe
                 run.Ready, run.Eligible, run.Elapsed / 1000), Box(406, 170, 392, 30), 14, Muted, false, true);
             if (run.Count == 0) {
                 string state = run.Blocked != null ? T("Unavailable", "接口不可读", "介面無法讀取") :
+                    run.StoppedWhileOpening ? T("Stopped during startup", "已在启动时停止", "已在啟動時停止") :
                     run.ReadFailed ? (run.Ready == 0 ? T("Could not open the interface", "未能打开接口", "無法開啟介面") : T("Read interrupted", "读取中断", "讀取中斷")) :
                     run.Finished ? T("No input reports", "未收到输入报告", "未收到輸入報告") : run.Busy ? T("Waiting for input reports", "等待输入报告", "等待輸入報告") : T("Ready to capture", "尚未开始检测", "尚未開始檢測");
                 Label(g, state, Box(50, 275, 744, 36), 20, Ink, true, true);
@@ -606,6 +607,7 @@ namespace HidProbe
             lock (run) {
                 bool blocked = run.Blocked != null;
                 string status = searching ? T("Searching", "正在查找", "搜尋中") : blocked ? (run.Port == null ? T("No selection", "未选择设备", "未選擇裝置") : T("Unavailable", "接口不可读", "介面無法讀取"))
+                    : run.StoppedWhileOpening ? T("Stopped", "已停止", "已停止")
                     : run.ReadFailed ? (run.Ready == 0 ? T("Open failed", "打开失败", "開啟失敗") : T("Read error", "读取异常", "讀取異常"))
                     : run.Finished ? T("Finished", "检测已结束", "檢測結束") : run.Stopping ? T("Stopping", "正在结束", "正在結束") : run.Busy ? T("Testing", "正在检测", "檢測中") : T("Ready", "设备就绪", "裝置就緒");
                 bool warning = (blocked && !searching && (run.Port != null || !devices.Enabled)) || run.ReadFailed;
@@ -631,7 +633,8 @@ namespace HidProbe
                     DrawStandby(g, T("Unavailable", "接口不可读", "介面無法讀取"), T("Check usage and report size", "可查看接口用途与报告长度", "可檢視介面用途與報告長度"), false);
                 } else if (run.Finished) {
                     message = run.Summary();
-                    string title = run.ReadFailed ? (run.Ready == 0 ? T("Could not open interface", "接口打开失败", "介面開啟失敗") : T("Read error", "读取异常", "讀取異常")) :
+                    string title = run.StoppedWhileOpening ? status :
+                        run.ReadFailed ? (run.Ready == 0 ? T("Could not open interface", "接口打开失败", "介面開啟失敗") : T("Read error", "读取异常", "讀取異常")) :
                         !run.Segments[3].Confirmed ? T("Test incomplete", "检测未完成", "檢測未完成") : run.Count == 0 ? T("No input reports", "未收到输入报告", "未收到輸入報告") :
                         String.Format(T("Matched {0} of 3 codes", "匹配 {0} / 3 组测试码", "符合 {0} / 3 組測試碼"), run.MatchedCount);
                     DrawStandby(g, title, savedPath != null ? T("Report saved to the selected folder", "报告已保存到所选文件夹", "報告已儲存至選取的資料夾") :

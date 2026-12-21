@@ -123,6 +123,7 @@ namespace HidProbe
         private readonly Stopwatch clock = new Stopwatch();
         private ManualResetEvent stop;
         private int openedOrFailed, ended, failures;
+        private bool stoppedByUser;
         private readonly LocalizedText blocked;
         private LocalizedText reason, lastError;
         internal readonly DateTime Created = DateTime.Now;
@@ -133,7 +134,8 @@ namespace HidProbe
         internal bool Stopping { get; private set; }
         internal bool Finished { get; private set; }
         internal int Ready { get; private set; }
-        internal bool ReadFailed { get { return Finished && (Ready == 0 || failures > 0 || Ready != Eligible); } }
+        internal bool StoppedWhileOpening { get { return Finished && stoppedByUser && Ready < Eligible && failures == 0; } }
+        internal bool ReadFailed { get { return Finished && (failures > 0 || (!stoppedByUser && Ready != Eligible)); } }
         internal string LastError { get { return lastError?.ToString(); } }
         private readonly Dictionary<int, int> channelCounts = new Dictionary<int, int>();
         internal int Count { get { return Raw ? rawCount : Segments.Sum(s => s.Count); } }
@@ -288,11 +290,12 @@ namespace HidProbe
             else BeginPhase(Phase + 1);
         }
 
-        internal void RequestStop(LocalizedText why)
+        internal void RequestStop(LocalizedText why, bool byUser = false)
         {
             if (!Busy || Stopping) return;
             if (Phase >= 0) Segments[Phase].Ended = Elapsed;
             Stopping = true;
+            stoppedByUser = byUser;
             reason = why;
             Log(Pair("Stopped. " + why?.En, "停止检测。" + why?.Zh, "停止檢測。" + why?.Tw));
             stop.Set();
@@ -343,6 +346,8 @@ namespace HidProbe
                     "开始检测后先静置 3 秒，再依次扫描测试码。", "開始檢測後先靜置 3 秒，再依序掃描測試碼。");
             if (ReadFailed) return T("Check the connection, close other HID apps and refresh.",
                 "检查设备连接，关闭占用接口的程序后刷新并重试。", "檢查裝置連線，關閉佔用介面的程式後重新整理並重試。");
+            if (StoppedWhileOpening) return T("Retry and wait for all selected collections to open.",
+                "请重新检测，等待所选集合全部就绪。", "請重新檢測，等待所選集合全部就緒。");
             if (!Raw && !Segments[3].Confirmed) return T("Retry and confirm each of the three scans.",
                 "请重新检测，扫完全部测试码并逐一确认。", "請重新檢測，掃描所有測試碼並逐一確認。");
             if (Count == 0) return T("Check the device and try a different interface.",
@@ -367,6 +372,8 @@ namespace HidProbe
             if (!Busy && !Finished) return T("Test not started. Only interface information is available.",
                 "尚未开始检测，仅显示接口信息。", "尚未開始檢測，僅顯示介面資訊。");
             if (!Finished) return T("Test incomplete.", "未完成检测。", "尚未完成檢測。");
+            if (StoppedWhileOpening) return T("Stopped by the user before all selected collections were ready.",
+                "所选集合尚未全部就绪，已手动停止检测。", "所選集合尚未全部就緒，已手動停止檢測。");
             if (Ready == 0) return T("Could not start reading. ", "未能开始读取所选接口。", "無法開始讀取所選介面。") +
                 (LastError ?? reason?.ToString());
             int found = Raw ? 0 : MatchedCount;

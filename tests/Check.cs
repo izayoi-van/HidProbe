@@ -281,9 +281,38 @@ namespace HidProbe {
    var blocked=new ProbeRun(Port(Target()),false,"模拟错误");
    blocked.Start();Expect(!blocked.Busy && blocked.Summary()=="模拟错误","blocked start");
    var stopped=Scan(Target());
-   lock(stopped){stopped.Start();stopped.RequestStop("模拟手动中断");stopped.RequestStop("重复");}
+   lock(stopped){stopped.Start();stopped.RequestStop("模拟手动中断",byUser:true);stopped.RequestStop("重复");}
    Pump(stopped);Expect(stopped.Report().Contains("模拟手动中断")&&!stopped.Report().Contains("重复"),"stop idempotent");
    lock(stopped){stopped.Start();Expect(!stopped.Busy,"cannot restart while finished");}
+   foreach(bool raw in new[]{false,true}){
+    var cancelled=new ProbeRun(Port(Target()),raw);
+    Set(cancelled,"stop",new ManualResetEvent(false));
+    cancelled.RequestStop("手动停止",byUser:true);
+    cancelled.RequestStop("重复");
+    OpenChannel(cancelled,1)(Data("late"));
+    Set(cancelled,"ended",1);cancelled.Tick();
+    Expect(cancelled.StoppedWhileOpening && !cancelled.ReadFailed && cancelled.Ready==0 && cancelled.Count==0,"cancel before first ready");
+    Expect(cancelled.Summary().Contains("手动停止") && !cancelled.NextStep().Contains("检查设备连接"),"cancel guidance");
+    try {
+     Language.Mode=LanguageMode.English;
+     Expect(cancelled.Summary().Contains("Stopped by the user"),"English cancellation");
+     Language.Mode=LanguageMode.Traditional;
+     Expect(cancelled.Summary().Contains("手動停止"),"Traditional cancellation");
+    } finally {Language.Mode=LanguageMode.Simplified;}
+   }
+   foreach(bool error in new[]{false,true}){
+    var partial=new ProbeRun(Port(Target(),Target(col:"COL02")),true);
+    Set(partial,"stop",new ManualResetEvent(false));
+    OpenChannel(partial,1)(Data("kept"));
+    partial.RequestStop("手动停止",byUser:true);
+    if(error)Set(partial,"failures",1);
+    Set(partial,"ended",2);partial.Tick();
+    Expect(partial.ReadFailed==error && partial.StoppedWhileOpening!=error && partial.Report().Contains("kept"),"manual stop preserves early input and real errors");
+   }
+   var timeout=Scan(Target());
+   Set(timeout,"stop",new ManualResetEvent(false));timeout.RequestStop("打开接口超时");
+   Set(timeout,"ended",1);timeout.Tick();
+   Expect(timeout.ReadFailed && !timeout.StoppedWhileOpening && timeout.Summary().Contains("超时"),"open timeout remains a failure");
    var duplicate=Fake(Enumerable.Repeat(String.Join(" ",TestCodes.Text),3).ToArray());
    Expect(duplicate.Summary().Contains("未确认"),"repeated packets rejected");
    var overlap=Fake(new string[]{"000","abcdef 000","MI01-7K39"});
@@ -389,7 +418,8 @@ namespace HidProbe {
     for (int i=0;i<qty;i++) callback(Data("digit_"+i));
     Expect(run.Recent.Count==Math.Min(qty,120),"raw ring length");
     if(qty>120) Expect(run.Recent.First().Contains("digit_180") && run.Recent.Last().Contains("digit_299"),"raw newest retained");
-    run.RequestStop("manual raw stop");Set(run,"ended",1);run.Tick();
+    run.RequestStop("manual raw stop",byUser:true);Set(run,"ended",1);run.Tick();
+    Expect(!run.StoppedWhileOpening && !run.ReadFailed,"manual stop after ready is a normal raw capture");
     Expect(run.Finished && !run.Busy && run.Count==qty,"raw finish and counts");
     string report=run.Report();
     Privacy(report,"raw report");
