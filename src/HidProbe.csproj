@@ -38,6 +38,8 @@
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="Language.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="RawView.cs" />
+    <Compile Include="RawPacket.cs" />
     <Compile Include="ReportForm.cs" />
     <Compile Include="HidDevice.cs" />
     <Compile Include="ProbeRun.cs" />

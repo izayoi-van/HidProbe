@@ -73,20 +73,7 @@ namespace HidProbe
             // Keep the first evidence of a new sample even after many periodic status reports.
             // 周期状态包不能挤掉新样本的第一条证据。
             if (Count > 120 && newHits == 0 && !(expected && Matches <= 5)) return;
-            packets.Add(new PacketLine { Text = FormatPacket(channel, time, data), ContainsSample = expected });
-        }
-
-        internal static string FormatPacket(int channel, long time, byte[] data)
-        {
-            var details = new StringBuilder();
-            int n = Math.Min(data.Length, 512);
-            details.AppendFormat("+{0,6} ms  HID-{1}  len={2}  ID={3}  HEX={4}", time,
-                channel, data.Length, data.Length == 0 ? "--" : data[0].ToString("X2"),
-                BitConverter.ToString(data, 0, n).Replace('-', ' '));
-            if (n < data.Length) details.Append(" ...");
-            details.Append("  ASCII=");
-            for (int j = 1; j < n; j++) details.Append(data[j] >= 32 && data[j] < 127 ? (char)data[j] : '.');
-            return details.ToString();
+            packets.Add(new PacketLine { Text = new RawPacket(channel, time, data).ToString(), ContainsSample = expected });
         }
 
         internal void AppendTo(StringBuilder output, int phase)
@@ -115,7 +102,8 @@ namespace HidProbe
         internal const int BaselineMs = 3000, MinimumSampleMs = 2000, MaxMs = 120000;
         internal readonly HidPort Port;
         internal readonly bool Raw;
-        internal readonly Queue<string> Recent = new Queue<string>();
+        internal readonly Queue<RawPacket> Recent = new Queue<RawPacket>();
+        internal long ReceivedBytes { get; private set; }
         private int rawCount;
         internal readonly Segment[] Segments = { new Segment(), new Segment(), new Segment(), new Segment() };
         private readonly List<HidTarget> candidates;
@@ -221,10 +209,10 @@ namespace HidProbe
                         channelCounts.TryGetValue(channel, out count);
                         channelCounts[channel] = count + 1;
                         if (Raw) {
-                            string line = Segment.FormatPacket(channel, now, packet);
                             rawCount++;
+                            ReceivedBytes += packet.Length;
                             if (Recent.Count == 120) Recent.Dequeue();
-                            Recent.Enqueue(line);
+                            Recent.Enqueue(new RawPacket(channel, now, packet));
                         } else Segments[Phase].Record(Phase, channel, now, packet);
                     }
                 });
@@ -435,7 +423,7 @@ namespace HidProbe
                 "收到 HID 报告，但尚未确认其中有扫码正文。", "已收到 HID 報告，但尚未確認其中是否包含掃描內容。");
         }
 
-        internal string Report(bool includePackets = true)
+        internal string Report(bool includePackets = true, bool showIdentifiers = false)
         {
             var text = new StringBuilder();
             var version = typeof(ProbeRun).Assembly.GetName().Version;
@@ -453,6 +441,8 @@ namespace HidProbe
                 "完成情形  {0}    已啟動 {1}/{2}    失敗 {3}    收到 {4} 筆    耗時 {5} ms\r\n"),
                 reason?.ToString() ?? T("Not started", "未开始", "未開始"), Ready, Eligible, failures, Count, Elapsed);
             if (Port == null) return text.ToString();
+            if (Raw && Finished)
+                text.AppendFormat(T("Received  {0} B\r\n", "接收总量  {0} B\r\n", "接收總量  {0} B\r\n"), ReceivedBytes);
             if (!Raw && Finished) {
                 text.AppendFormat(T("\r\n[Scan results]   Idle reports {0}\r\n",
                     "\r\n[扫码判读]   静置报告 {0} 条\r\n", "\r\n[掃描判讀]   靜置報告 {0} 筆\r\n"), Segments[0].Count);
@@ -479,6 +469,12 @@ namespace HidProbe
                 text.AppendFormat("HID-{0}  {1}  REV={2:X4}\r\n  UsagePage=0x{3:X4}  Usage=0x{4:X4}  Input={5}  Output={6}  Feature={7}\r\n",
                     i + 1, id, d.Version, d.Page, d.Usage,
                     d.InputSize, d.OutputSize, d.FeatureSize);
+                if (!String.IsNullOrEmpty(d.Manufacturer))
+                    text.AppendLine(T("  Manufacturer  ", "  厂商  ", "  廠商  ") + d.Manufacturer);
+                if (showIdentifiers) {
+                    text.AppendLine(T("  Serial number  ", "  序列号  ", "  序號  ") + (String.IsNullOrEmpty(d.SerialNumber) ? "—" : d.SerialNumber));
+                    text.AppendLine(T("  Device path  ", "  设备路径  ", "  裝置路徑  ") + (String.IsNullOrEmpty(d.Path) ? "—" : d.Path));
+                }
                 if (!String.IsNullOrEmpty(d.Problem)) text.AppendLine("  " + d.Problem);
             }
             if (!includePackets || !Finished) return text.ToString();
@@ -488,7 +484,7 @@ namespace HidProbe
                 text.AppendLine(T("\r\n[Raw input reports]  First 512 bytes of each of the latest 120 reports. HEX includes the report ID. ASCII starts at byte 2.",
                     "\r\n[原始输入报告]  保留最近 120 条，每条前 512 字节。HEX 含报告 ID，ASCII 从第 2 字节开始。",
                     "\r\n[原始輸入報告]  保留最近 120 筆，每筆前 512 個位元組。HEX 含報告 ID，ASCII 從第 2 個位元組開始。"));
-                foreach (string packet in Recent) text.AppendLine(packet);
+                foreach (var packet in Recent) text.AppendLine(packet.ToString());
                 return text.ToString();
             }
             for (int i = 0; i <= Phase; i++) Segments[i].AppendTo(text, i);

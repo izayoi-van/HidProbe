@@ -14,6 +14,7 @@ namespace HidProbe
     {
         internal string Path, InstanceId, GroupId;
         internal string InterfaceId = "", CollectionId = "", ProductName = "";
+        internal string Manufacturer = "", SerialNumber = "";
         internal ushort Vendor, Product, Page, Usage, InputSize, OutputSize, FeatureSize, Version;
 
         internal LocalizedText ProblemText;
@@ -238,6 +239,13 @@ namespace HidProbe
                 "无法打开 HID 接口，请检查连接", "無法開啟 HID 介面，請檢查連線", error);
         }
 
+        private static string DeviceString(SafeFileHandle file, Func<SafeFileHandle, StringBuilder, int, bool> read)
+        {
+            var value = new StringBuilder(256);
+            return read(file, value, value.Capacity * 2)
+                ? Regex.Replace(value.ToString(), @"[\p{Cc}\p{Cf}]", " ").Trim() : "";
+        }
+
         private void Describe(SafeFileHandle file, bool includeName)
         {
             var attributes = new Attributes { Size = Marshal.SizeOf(typeof(Attributes)) };
@@ -249,9 +257,9 @@ namespace HidProbe
             Version = attributes.Version;
             if (includeName)
             {
-                var name = new StringBuilder(256);
-                if (HidD_GetProductString(file, name, name.Capacity * 2))
-                    ProductName = Regex.Replace(name.ToString(), @"[\p{Cc}\p{Cf}]", " ").Trim();
+                ProductName = DeviceString(file, HidD_GetProductString);
+                Manufacturer = DeviceString(file, HidD_GetManufacturerString);
+                SerialNumber = DeviceString(file, HidD_GetSerialNumberString);
             }
 
             IntPtr data;
@@ -406,6 +414,12 @@ namespace HidProbe
         [DllImport("hid.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.U1)]
         private static extern bool HidD_GetProductString(SafeFileHandle file, [Out] StringBuilder name, int bytes);
+        [DllImport("hid.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static extern bool HidD_GetManufacturerString(SafeFileHandle file, [Out] StringBuilder name, int bytes);
+        [DllImport("hid.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static extern bool HidD_GetSerialNumberString(SafeFileHandle file, [Out] StringBuilder serial, int bytes);
         [DllImport("hid.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         private static extern bool HidD_GetPreparsedData(SafeFileHandle file, out IntPtr data);

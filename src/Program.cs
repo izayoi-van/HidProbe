@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
@@ -35,7 +34,7 @@ namespace HidProbe
         }
     }
 
-    internal sealed class ProbeForm : Form
+    internal sealed partial class ProbeForm : Form
     {
         private readonly float zoom;
         private readonly Icon windowIcon = new Icon(typeof(ProbeForm), "HidProbe.ico");
@@ -43,7 +42,6 @@ namespace HidProbe
         private const int SelectorHeight = 76;
         private readonly Button primary, secondary, refresh;
         private readonly Selector devices, ports, modes, languages;
-        private readonly TextBox packetView;
         private readonly Timer timer = new Timer { Interval = 100 };
         private readonly Timer hotplug = new Timer { Interval = 650 };
         private ProbeRun run = new ProbeRun(null, false, Pair("Looking for HID devices…", "正在枚举 HID 设备…", "正在搜尋 HID 裝置…"));
@@ -51,7 +49,6 @@ namespace HidProbe
         private bool allowDefault = true;
         private string savedPath, fullReportPath;
         private readonly LinkLabel savedLink;
-        private int shownCount = -1;
         private static readonly Color Ink = Color.FromArgb(21, 45, 65);
         private static readonly Color Muted = Color.FromArgb(69, 95, 113);
         private static readonly Color Teal = Color.FromArgb(0, 105, 115);
@@ -87,12 +84,7 @@ namespace HidProbe
             devices.SelectionChangeCommitted += ChangeSelection;
             ports.SelectionChangeCommitted += ChangeSelection;
             modes.SelectionChangeCommitted += ChangeSelection;
-            packetView = new TextBox {
-                Bounds = Box(50, 214 + SelectorHeight, 742, 214), Font = new Font("Consolas", 14 * zoom, FontStyle.Regular, GraphicsUnit.Pixel),
-                Multiline = true, ReadOnly = true, BackColor = Color.White, ForeColor = Ink, Visible = false,
-                BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical, TabStop = false
-            };
-            Controls.Add(packetView);
+            InitRawView();
             primary = MakeButton(628, 484 + SelectorHeight, 188, 48, true);
             secondary = MakeButton(474, 484 + SelectorHeight, 140, 48, false);
             refresh = MakeButton(698, 24, 118, 36, false);
@@ -110,7 +102,7 @@ namespace HidProbe
             hotplug.Tick += delegate {
                 hotplug.Stop();
                 if (run.Busy || run.Finished) return;
-                if (inDialog || devices.DroppedDown || ports.DroppedDown || modes.DroppedDown || languages.DroppedDown) hotplug.Start();
+                if (inDialog || devices.DroppedDown || ports.DroppedDown || modes.DroppedDown || languages.DroppedDown || filterMode.DroppedDown) hotplug.Start();
                 else RefreshDevices();
             };
             Shown += delegate { RefreshDevices(); };
@@ -160,7 +152,7 @@ namespace HidProbe
             ports.AccessibleName = T("Interface and collection", "接口和集合", "介面和集合");
             modes.AccessibleName = T("Test mode", "检测方式", "檢測方式");
             languages.AccessibleName = T("Language", "语言", "語言");
-            packetView.AccessibleName = T("Input reports", "输入报告", "輸入報告");
+            ApplyRawLanguage();
             savedLink.AccessibleName = T("Show saved report in folder", "在文件夹中显示已保存的报告", "在資料夾中顯示已儲存的報告");
             foreach (var list in new[] { devices, ports, modes }) list.UpdateLabels();
             UpdateSavedLink();
@@ -201,7 +193,7 @@ namespace HidProbe
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             Keys key = keyData & Keys.KeyCode;
-            if ((key == Keys.Enter || key == Keys.Space) && !(ActiveControl is ComboBox)) return true;
+            if ((key == Keys.Enter || (key == Keys.Space && ActiveControl != packetFilter)) && !(ActiveControl is ComboBox)) return true;
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -247,11 +239,14 @@ namespace HidProbe
             devices.Items.Clear();
             devices.Items.Add(found.Count == 0 ? Pair("No devices found", "未找到设备", "找不到裝置") : Pair("Select a device", "请选择设备", "請選擇裝置"));
             devices.Items.AddRange(found.ToArray());
-            SetSelection(port, previous != null && port != null && raw, issue);
+            // Select only restores the previous interface if all its collections still match.
+            // Select 只有在原接口下的集合完全匹配时才恢复选择。
+            bool restoreRaw = previous != null && port != null && raw;
+            SetSelection(port, restoreRaw, issue, restoreRaw);
             if (refreshPending) { refreshPending = false; hotplug.Start(); }
         }
 
-        private void SetSelection(HidPort port, bool raw, LocalizedText issue = null)
+        private void SetSelection(HidPort port, bool raw, LocalizedText issue = null, bool restoreFilters = false)
         {
             if (port == null) devices.SelectedIndex = 0;
             else devices.SelectedItem = port.Device;
@@ -263,10 +258,9 @@ namespace HidProbe
             }
             modes.SelectedIndex = raw ? 1 : 0;
             run = new ProbeRun(port, raw, issue);
-            shownCount = -1;
-            packetView.Clear();
             savedPath = fullReportPath = null;
             paused = false;
+            ResetRawView(resetFilters: !restoreFilters);
             UpdateControls();
         }
 
@@ -330,8 +324,7 @@ namespace HidProbe
             run = new ProbeRun(run.Port, run.Raw);
             savedPath = fullReportPath = null;
             paused = false;
-            shownCount = -1;
-            packetView.Clear();
+            ResetRawView();
             lock (run) run.Start();
             timer.Start();
             UpdateControls();
@@ -419,7 +412,6 @@ namespace HidProbe
 
         private void UpdateControls()
         {
-            string packets = null;
             lock (run) {
                 languages.Enabled = refresh.Enabled = !searching && !run.Busy;
                 devices.Enabled = refresh.Enabled && devices.Items.Count > 1;
@@ -438,17 +430,8 @@ namespace HidProbe
                 secondary.Enabled = !run.Stopping && (!run.Busy || !run.Raw || run.Count > 0);
                 secondary.Text = run.Busy ? (run.Raw ? (paused ? T("Resume view", "继续显示", "繼續顯示") : T("Pause view", "暂停显示", "暫停顯示")) : T("Stop early", "提前结束", "提前結束"))
                     : run.Finished ? T("Test again", "重新检测", "重新檢測") : T("Interface details", "查看接口信息", "檢視介面資訊");
-                packetView.Visible = run.Raw && run.Count > 0;
-                if (run.Raw && !paused && run.Count > 0 && (shownCount != run.Count || run.Finished)) {
-                    shownCount = run.Count;
-                    packets = String.Join("\r\n\r\n", run.Recent.Skip(run.Finished ? 0 : Math.Max(0, run.Recent.Count - 10)));
-                }
             }
-            if (packets != null) {
-                packetView.Text = packets;
-                packetView.SelectionStart = packetView.TextLength;
-                packetView.ScrollToCaret();
-            }
+            UpdateRawView();
             Invalidate();
         }
 
@@ -543,8 +526,8 @@ namespace HidProbe
                 T("Scan three codes to check whether this", "按提示扫描三个测试码，检查当前接口", "依提示掃描三個測試碼，檢查目前的介面"),
                 T("interface receives the barcode text.", "是否收到对应的条码内容。", "是否收到對應的條碼內容。"));
             DrawGuideItem(g, 454, 335, T("Raw data", "原始数据", "原始資料"),
-                T("Use your device and watch the HEX and", "操作设备，查看输入报告的十六进制数据", "操作裝置，檢視輸入報告的十六進位資料"),
-                T("ASCII values change in each report.", "和 ASCII 文本，比较操作前后的变化。", "和 ASCII 文字，比較操作前後的變化。"));
+                T("Inspect incoming HEX and ASCII. Filter by", "查看 HEX 和 ASCII，按报告 ID、", "檢視 HEX 和 ASCII，依報告 ID、"),
+                T("report ID, HEX bytes or text.", "十六进制字节或文本筛选输入报告。", "十六進位位元組或文字篩選輸入報告。"));
         }
 
         private void DrawGuideItem(Graphics g, int x, int y, string title, string first, string second)
@@ -563,10 +546,7 @@ namespace HidProbe
                 T("Use the device and watch for changes. Capture stops after 2 minutes.", "请操作设备，观察报告变化。单次检测最长 2 分钟。", "請操作裝置，觀察報告變化。每次檢測最長 2 分鐘。"));
             DrawNotice(g, message, run.Blocked != null || run.ReadFailed ? Amber : Ink);
             Card(g, Box(28, 155, 788, 301), Color.White, Line, 14);
-            Label(g, String.Format(T("Input reports     {0}", "原始输入报告     {0} 条", "原始輸入報告     {0} 筆"), run.Count), Box(50, 170, 330, 30), 17, Ink, true);
-            Label(g, String.Format(T("Opened {0}/{1}    {2} s    Last 120 reports retained",
-                "已启动 {0} / {1}     用时 {2} 秒     结束后保留最近 120 条", "已啟動 {0} / {1}     經過 {2} 秒     結束後保留最近 120 筆"),
-                run.Ready, run.Eligible, run.Elapsed / 1000), Box(406, 170, 392, 30), 14, Muted, false, true);
+            DrawRawStatus(g);
             if (run.Count == 0) {
                 string state = run.Blocked != null ? T("Unavailable", "接口不可读", "介面無法讀取") :
                     run.StoppedWhileOpening ? T("Stopped during startup", "已在启动时停止", "已在啟動時停止") :

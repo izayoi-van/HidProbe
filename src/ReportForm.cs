@@ -7,15 +7,15 @@ using static HidProbe.Language;
 
 namespace HidProbe
 {
-    // Preview and save the same text, only after capture has stopped or for interface details.
-    // 仅查看已停止的检测或接口信息。预览和保存使用同一份文本。
+    // Copy and save always use the text without paths and serial numbers.
+    // 复制与保存始终使用不含路径和序列号的原文。
     internal sealed class ReportForm : Form
     {
         private readonly ProbeRun run;
         private readonly string summary;
         private string full;
         private readonly TextBox preview;
-        private readonly CheckBox includePackets;
+        private readonly CheckBox includePackets, showIdentifiers;
         private readonly Label hint;
         private readonly Button save;
         internal string SavedPath { get; private set; }
@@ -67,12 +67,18 @@ namespace HidProbe
                 b.BackColor = Color.White;
                 buttons.Controls.Add(b);
             }
+            showIdentifiers = new CheckBox {
+                Text = T("Paths and serial numbers (preview only)", "显示路径和序列号（仅预览）", "顯示路徑和序號（僅預覽）"),
+                AutoSize = true, Enabled = run.Port != null, Margin = new Padding(0, (int)(12 * scale), (int)(16 * scale), 0)
+            };
+            buttons.Controls.Add(showIdentifiers);
             save.BackColor = Color.FromArgb(0, 105, 115);
             save.ForeColor = Color.White;
             CancelButton = close;
             Controls.AddRange(new Control[] { top, preview, buttons });
             includePackets.CheckedChanged += delegate { ShowPreview(); };
             save.Click += delegate { SaveReport(); };
+            showIdentifiers.CheckedChanged += delegate { ShowPreview(); };
             copy.Click += delegate {
                 try {
                     Clipboard.SetText(summary);
@@ -88,12 +94,14 @@ namespace HidProbe
         {
             bool detailed = includePackets.Checked;
             if (detailed && full == null) full = run.Report();
-            preview.Text = detailed ? full : summary;
+            preview.Text = showIdentifiers.Checked ? run.Report(detailed, showIdentifiers: true) : detailed ? full : summary;
             preview.Select(0, 0);
             preview.ScrollToCaret();
             save.Text = detailed ? T("Save full report", "保存完整报告", "儲存完整報告") : T("Save summary", "保存摘要", "儲存摘要");
             hint.ForeColor = detailed ? Color.FromArgb(148, 78, 6) : Color.FromArgb(69, 95, 113);
-            hint.Text = detailed ? T("Raw data may include barcodes. Copy summary excludes all raw data.", "包含检测日志和原始数据，可能含有扫码内容。复制按钮仅复制摘要。", "包含檢測記錄與原始資料，可能含有條碼內容。複製按鈕只會複製摘要。")
+            hint.Text = detailed && run.Raw ? T("Includes up to 120 unfiltered reports. Check before sharing.",
+                "包含最近 120 条原始报告，不受筛选影响。分享前请检查。", "包含最近 120 筆原始報告，不受篩選影響。分享前請檢查。")
+                : detailed ? T("Raw data may include barcodes. Copy summary excludes all raw data.", "包含检测日志和原始数据，可能含有扫码内容。复制按钮仅复制摘要。", "包含檢測記錄與原始資料，可能含有條碼內容。複製按鈕只會複製摘要。")
                 : run.Finished ? T("The summary excludes raw data. Select Full report to view and save it.", "默认保存摘要，不含原始数据。勾选后可查看并保存完整报告。", "預設儲存摘要，不含原始資料。勾選後可檢視並儲存完整報告。")
                 : T("No data captured yet. You can view and save device and interface details.", "尚未采集数据，可查看并保存设备和接口信息。", "尚未擷取資料，可檢視並儲存裝置和介面資訊。");
         }

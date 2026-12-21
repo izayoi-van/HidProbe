@@ -46,12 +46,14 @@ The tests use simulated devices and local named pipes to check interface filteri
 - For a device with multiple collections, HidProbe prefers a readable [bar code scanner collection](https://usb.org/sites/default/files/pos1_02.pdf#page=10) (`008C/0002`) when you select the device. A vendor-defined collection may also carry scan data. You can select it manually.
 - The Newland OY26-RF receiver (`1EAB:3303`) has a preset for `MI_01` and scan test mode. It never starts capture automatically. If the selected device disappears, choose a device again after reconnecting it.
 - The last sample, `MI01-7K39`, is just test text. It works with any interface number.
+- **Interface details** and **View / save report** show the manufacturer in the interface list when available. Device paths and serial numbers are hidden by default. Use the checkbox to reveal them in the preview only. Saved reports and copied summaries omit both.
 
 ## Interpreting results
 
 - A scanner usage identifies how the device describes its collection. It cannot establish end-to-end HID POS compatibility. An open failure, an interrupted read, and a successful capture with zero reports have different results.
 - A scan counts as a match when the sample appears in a single report during the confirmed step and is absent from the idle period and other confirmed steps. A repeated sample is marked separately. The matcher checks ASCII and UTF-16. Split reports and proprietary encodings may require manual inspection.
-- Raw mode shows the latest 10 reports during capture and keeps the latest 120 when stopped. Each entry displays up to 512 bytes. The first byte is the report ID. The ASCII preview starts at the second byte.
+- Raw mode shows report and byte counts, receive rate, and up to 512 bytes per report in HEX and ASCII. Search for HEX bytes or case-sensitive UTF-8 text, optionally narrowing results by report ID (`00`–`FF`, blank for all). HEX includes the ID. The ASCII preview and text search start at byte 2.
+- The live view shows the latest 10 matches among the last 120 reports. **Pause view** lets you filter that same set while capture continues. Filters leave the totals and saved reports unchanged.
 
 ## Reports and privacy
 

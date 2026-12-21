@@ -19,7 +19,7 @@ namespace HidProbe {
    string id=vid+(mi!=""?"&"+mi:"")+(col!=""?"&"+col:"");
    return new HidTarget {
      Vendor=vendor, Product=product, InterfaceId=mi, CollectionId=col, ProductName="Demo device",
-     Path=@"\\?\hid#"+id+"#raw-secret-device-path-"+group,
+     Path=@"\\?\hid#"+id+"#raw-secret-device-path-"+group,SerialNumber="mock-secret-serial-"+group,
      InstanceId=@"HID\"+id+@"\abcSECRETserial-"+group,
      Problem=problem,Usage=usage,Page=page,InputSize=size,OutputSize=64,FeatureSize=4,
      GroupId=@"USB\"+vid+@"\secretGroup-"+group
@@ -30,7 +30,7 @@ namespace HidProbe {
   static ProbeRun Scan(params HidTarget[] devices){return new ProbeRun(Port(devices),false);}
   static HidPort Pick(params HidTarget[] devices){return HidDevice.Select(Group(devices),null);}
   static void Privacy(string text,string marker) {
-   foreach(var secret in new[]{"raw-secret-device-path","abcSECRETserial","secretGroup"}) Expect(!text.Contains(secret),marker+" privacy "+secret);
+   foreach(var secret in new[]{"raw-secret-device-path","mock-secret-serial","abcSECRETserial","secretGroup"}) Expect(!text.Contains(secret),marker+" privacy "+secret);
   }
   static void CheckSummaryReport(ProbeRun run,string payload){
    string summary=run.Report(false);
@@ -246,6 +246,29 @@ namespace HidProbe {
    } finally {Language.Mode=LanguageMode.Simplified;}
    Expect(run.Report()==original && blocked.Blocked=="拒绝访问。","restoring Chinese preserves the complete report");
   }
+  static void TestInterfacePreview(){
+   var run=Fake(TestCodes.Text);
+   var target=run.Port.Targets.Single();
+   target.Manufacturer="Example Ltd";
+   try {
+    foreach(LanguageMode mode in Enum.GetValues(typeof(LanguageMode))){
+     Language.Mode=mode;
+     string serial=Language.T("Serial number","序列号","序號"),path=Language.T("Device path","设备路径","裝置路徑");
+     string summary=run.Report(false);
+     Expect(summary.Contains("HID-1") && summary.IndexOf(target.Manufacturer)>summary.IndexOf("HID-1"),"manufacturer in interface list "+mode);
+     Expect(!summary.Contains(serial) && !summary.Contains(path),"private fields hidden by default "+mode);
+     foreach(bool full in new[]{false,true}){
+      string shown=run.Report(full,true);
+      Expect(shown.Contains(serial) && shown.Contains(target.SerialNumber) && shown.Contains(path) && shown.Contains(target.Path),"local identifiers "+mode);
+      Expect(!shown.Contains(target.InstanceId) && !shown.Contains(target.GroupId),"exclude unrelated IDs "+mode);
+      Expect(shown.Contains("HEX=")==full,"revealing identifiers keeps preview mode "+mode);
+     }
+     Privacy(run.Report(),"full report after reveal "+mode);
+     Privacy(run.Report(false),"summary after reveal "+mode);
+     Expect(run.Report(false)==summary,"hide private fields again "+mode);
+    }
+   } finally {Language.Mode=LanguageMode.Simplified;}
+  }
   static void TestPhases(){
    var success=Fake(TestCodes.Text);
    Expect(success.Count==3 && success.Summary().Contains("3 组"),"positive response");
@@ -436,6 +459,32 @@ namespace HidProbe {
    interrupted.Tick();
    Expect(interrupted.ReadFailed && interrupted.Report().Contains("读取中断"),"preserve failure before delayed tick");
   }
+  static void TestRawPacket(){
+   var packet=new RawPacket(2,123,new byte[]{0x5A,0x41,0xC3,0xA9,0,13,10});
+   string header="+   123 ms  HID-2  len=7  ID=5A  ";
+   Expect(packet.Channel==2 && packet.Time==123 && packet.Id==0x5A && packet.Length==7,"raw metadata");
+   Expect(packet.ToString()==header+"HEX=5A 41 C3 A9 00 0D 0A  ASCII=A.....","original HEX and ASCII view");
+   byte[] pattern;
+   foreach(bool hex in new[]{false,true})
+    Expect(RawPacket.TryFilter("",hex,out pattern) && pattern.Length==0 && packet.Matches(-1,pattern,hex),"empty filter");
+   foreach(string filter in new[]{"5a41c3a9","0x5A 0X41, c3-A9"," 5A-41 C3,0xA9 "})
+    Expect(RawPacket.TryFilter(filter,true,out pattern) && pattern.SequenceEqual(new byte[]{0x5A,0x41,0xC3,0xA9}) && packet.Matches(0x5A,pattern,true),"HEX filter including ID "+filter);
+   foreach(string bad in new[]{"0x","0xF","A A","123","GG","AA!BB","AA--BB","AA,","-AB","12 0xZZ 34"})
+    Expect(!RawPacket.TryFilter(bad,true,out pattern),"reject malformed HEX "+bad);
+   Expect(RawPacket.TryFilter("Aé",false,out pattern) && packet.Matches(0x5A,pattern,false) && !packet.Matches(0,pattern,false),"UTF-8 and report ID filter");
+   Expect(!packet.Matches(-1,Encoding.UTF8.GetBytes("ZA"),false),"text skips ID");
+   Expect(!packet.Matches(-1,new byte[]{0x41,0xA9},true),"filter bytes must be contiguous");
+   var bytes=new byte[513];bytes[511]=65;bytes[512]=66;
+   var run=new ProbeRun(Port(Target(size:513)),true);
+   Set(run,"stop",new ManualResetEvent(false));
+   OpenChannel(run,1)(bytes);
+   run.RequestStop("stop");Set(run,"ended",1);run.Tick();
+   var large=run.Recent.Single();
+   Expect(large.Length==513 && run.ReceivedBytes==513,"raw byte count includes hidden tail");
+   foreach(bool hex in new[]{false,true})
+    Expect(large.Matches(0,new byte[]{65},hex) && !large.Matches(0,new byte[]{65,66},hex) && !large.Matches(0,new byte[]{66},hex),"filter only visible bytes");
+   Expect(large.ToString().Contains(" 41 ...  ASCII=") && large.ToString().EndsWith("A"),"combined view capped at 512");
+  }
   static void TestRaw(){
    foreach(bool raw in new[]{true,false}){
     var multi=new ProbeRun(Port(Target(),Target(col:"COL02")),raw);
@@ -447,7 +496,8 @@ namespace HidProbe {
     second(Data("later"));
     Expect(multi.Phase==0 && multi.Count==(raw?2:1),"second reader preserves raw data and starts scan baseline");
     multi.RequestStop("stop");Set(multi,"ended",2);multi.Tick();
-    if(raw)Expect(multi.Recent.First().Contains("early") && multi.Recent.Last().Contains("later"),"retain reports from both readers");
+    if(raw)Expect(multi.Recent.First().ToString().Contains("early") && multi.Recent.Last().ToString().Contains("later") &&
+     multi.Recent.Select(p=>p.Channel).SequenceEqual(new[]{1,2}) && multi.ReceivedBytes==Data("early").Length+Data("later").Length,"retain reports from both readers");
     else Expect(!multi.Report().Contains("early") && multi.Report().Contains("later"),"scan ignores reports before baseline");
    }
    foreach(int qty in new[]{0,3,300}){
@@ -457,27 +507,36 @@ namespace HidProbe {
     run.Segments[0].Started=-ProbeRun.BaselineMs;
     run.Tick();Expect(run.Phase==0,"raw mode should not advance baseline");
     run.Confirm();Expect(run.Phase==0 && !run.Segments[0].Confirmed,"raw mode ignores QR confirmation");
-    for (int i=0;i<qty;i++) callback(Data("digit_"+i));
+    long received=0;
+    for (int i=0;i<qty;i++){
+     var payload=Data("digit_"+i);
+     callback(payload);received+=payload.Length;
+    }
     Expect(run.Recent.Count==Math.Min(qty,120),"raw ring length");
-    if(qty>120) Expect(run.Recent.First().Contains("digit_180") && run.Recent.Last().Contains("digit_299"),"raw newest retained");
+    Expect(run.ReceivedBytes==received,"raw byte count includes evicted reports");
+    if(qty>120) Expect(run.Recent.Select((p,i)=>p.ToString().EndsWith("ASCII=digit_"+(qty-120+i)+"..")).All(ok=>ok),"all 120 newest reports retained in order");
     run.RequestStop("manual raw stop",byUser:true);Set(run,"ended",1);run.Tick();
     Expect(!run.StoppedWhileOpening && !run.ReadFailed,"manual stop after ready is a normal raw capture");
     Expect(run.Finished && !run.Busy && run.Count==qty,"raw finish and counts");
     string report=run.Report();
     Privacy(report,"raw report");
     CheckSummaryReport(run,"digit_");
+    string total="接收总量  "+received+" B";
+    Expect(report.Contains(total) && run.Report(false).Contains(total),"total bytes in both reports");
+    if(qty>120) Expect(!report.Contains("digit_179") && run.Recent.All(p=>report.Contains(p.ToString())),"full report uses retained packets");
     Expect(report.Contains("MI_04") && !report.Contains("MI_01") && report.Contains("1234") && report.Contains("ABCD"),"raw report target");
     Expect(!report.Contains("人工确认扫码") && !report.Contains("静置对照"),"raw not QR diagnostics");
     if(qty>0) Expect(report.Contains("05 64 69 67 69 74") && report.Contains(qty>120?"digit_299":"digit_0"),"raw HEX/ASCII");
     if(qty==3){
-     string[] packets=run.Recent.ToArray();
+     string[] packets=run.Recent.Select(p=>p.ToString()).ToArray();
      try {
       Language.Mode=LanguageMode.English;
       string english=run.Report();
-      Expect(english!=report && packets.All(p=>english.Contains(p)) && run.Recent.SequenceEqual(packets),"raw language switch preserves packets");
+      Expect(english!=report && packets.All(p=>english.Contains(p)) && run.Recent.Select(p=>p.ToString()).SequenceEqual(packets),"raw language switch preserves packets");
       Language.Mode=LanguageMode.Traditional;
       string traditional=run.Report();
       Expect(traditional.Contains("原始資料") && packets.All(p=>traditional.Contains(p)),"Traditional raw view retains packets");
+      Expect(english.Contains("Received  "+received+" B") && traditional.Contains("接收總量  "+received+" B"),"localized byte totals");
       Expect(english.Contains("manual raw stop") && !run.Report(false).Contains("digit_"),"preserve stop reason and exclude raw data from summary");
      } finally {Language.Mode=LanguageMode.Simplified;}
      Expect(run.Report()==report,"restore raw report in Chinese");
@@ -572,7 +631,7 @@ namespace HidProbe {
   }
   public static int Main(){
     TestPreferences();TestLanguage();TestFiltering();TestAbi();TestPhases();TestBytes();TestMore();
-    TestSelection();TestRaw();TestTimeLimit();
+    TestSelection();TestInterfacePreview();TestRawPacket();TestRaw();TestTimeLimit();
     for(int i=0;i<8;i++)Pipe(i);
     Console.WriteLine("Total="+n+" failures="+failed);
     return failed;
