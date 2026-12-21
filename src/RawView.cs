@@ -67,6 +67,12 @@ namespace HidProbe
             packetId.Visible = filterMode.Visible = packetFilter.Visible = active;
             if (!active) { packetView.Visible = false; return; }
 
+            // Scanners can also type into the focused control while sending HID reports.
+            // 扫码枪上报 HID 数据时也可能向焦点控件输入键盘字符。
+            bool editable = !run.Busy || (paused && !run.Stopping);
+            packetId.ReadOnly = packetFilter.ReadOnly = !editable;
+            filterMode.Enabled = editable;
+
             // Freeze the packet references while paused. Only the counters follow the capture.
             // 暂停显示时固定报文快照，统计数据仍随采集更新。
             lock (run) {

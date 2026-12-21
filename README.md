@@ -53,7 +53,7 @@ The tests use simulated devices and local named pipes to check interface filteri
 - A scanner usage identifies how the device describes its collection. It cannot establish end-to-end HID POS compatibility. An open failure, an interrupted read, and a successful capture with zero reports have different results.
 - A scan counts as a match when the sample appears in a single report during the confirmed step and is absent from the idle period and other confirmed steps. A repeated sample is marked separately. The matcher checks ASCII and UTF-16. Split reports and proprietary encodings may require manual inspection.
 - Raw mode shows report and byte counts, receive rate, and up to 512 bytes per report in HEX and ASCII. Search for HEX bytes or case-sensitive UTF-8 text, optionally narrowing results by report ID (`00`–`FF`, blank for all). HEX includes the ID. The ASCII preview and text search start at byte 2.
-- The live view shows the latest 10 matches among the last 120 reports. **Pause view** lets you filter that same set while capture continues. Filters leave the totals and saved reports unchanged.
+- The live view shows the latest 10 matches among the last 120 reports. Live filters are locked to prevent scanner keystrokes from changing them. Set filters before capture, use **Pause view** to edit them while capture continues, or filter after stopping. Click **Resume view** before scanning again. Filters leave the totals and saved reports unchanged.
 
 ## Reports and privacy
 

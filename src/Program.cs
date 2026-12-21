@@ -427,7 +427,7 @@ namespace HidProbe
                 primary.BackColor = primary.Enabled ? Teal : Line;
                 primary.FlatAppearance.BorderColor = primary.BackColor;
                 secondary.Visible = run.Blocked == null;
-                secondary.Enabled = !run.Stopping && (!run.Busy || !run.Raw || run.Count > 0);
+                secondary.Enabled = !run.Stopping;
                 secondary.Text = run.Busy ? (run.Raw ? (paused ? T("Resume view", "继续显示", "繼續顯示") : T("Pause view", "暂停显示", "暫停顯示")) : T("Stop early", "提前结束", "提前結束"))
                     : run.Finished ? T("Test again", "重新检测", "重新檢測") : T("Interface details", "查看接口信息", "檢視介面資訊");
             }
@@ -542,11 +542,16 @@ namespace HidProbe
             string message = run.Blocked ?? (run.Finished ? run.Summary() : !run.Busy ?
                 T("Click Start, then operate the device to see raw input reports.", "点击“开始检测”，再操作设备。工具将显示所选接口的原始输入报告。", "按一下「開始檢測」，再操作裝置，檢視所選介面的原始輸入報告。") :
                 run.Stopping ? T("Stopping capture. Please wait.", "正在停止读取，请稍候。", "正在停止讀取，請稍候。") :
-                paused ? T("View paused. Capture continues. Click Resume view to see the latest reports.", "已暂停显示，后台仍在采集。点击“继续显示”回到最新数据。", "顯示已暫停，仍在背景擷取。按一下「繼續顯示」回到最新資料。") :
-                T("Use the device and watch for changes. Capture stops after 2 minutes.", "请操作设备，观察报告变化。单次检测最长 2 分钟。", "請操作裝置，觀察報告變化。每次檢測最長 2 分鐘。"));
+                paused ? T("Capture continues. Edit filters now, then click Resume view before scanning.", "后台仍在采集，可编辑筛选条件。扫码前请点击“继续显示”。", "仍在背景擷取，可編輯篩選條件。掃描前請按一下「繼續顯示」。") :
+                T("Filters are locked. Pause the view to edit them. Capture stops after 2 minutes.", "筛选条件已锁定，点击“暂停显示”可编辑。单次检测最长 2 分钟。", "篩選條件已鎖定，按一下「暫停顯示」可編輯。每次檢測最長 2 分鐘。"));
             DrawNotice(g, message, run.Blocked != null || run.ReadFailed ? Amber : Ink);
             Card(g, Box(28, 155, 788, 301), Color.White, Line, 14);
             DrawRawStatus(g);
+            if (paused && shownCount == 0) {
+                Label(g, T("No reports had arrived when the view was paused.", "暂停显示时尚未收到报告。", "暫停顯示時尚未收到報告。"),
+                    Box(46, 300, 752, 42), 17, Muted, false, true);
+                return;
+            }
             if (run.Count == 0) {
                 string state = run.Blocked != null ? T("Unavailable", "接口不可读", "介面無法讀取") :
                     run.StoppedWhileOpening ? T("Stopped during startup", "已在启动时停止", "已在啟動時停止") :
