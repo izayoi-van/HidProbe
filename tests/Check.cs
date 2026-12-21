@@ -337,6 +337,20 @@ namespace HidProbe {
      Expect(Segment.FindSamples(Data(@"\000026"+TestCodes.Text[0],enc))==1,"ECI plus sample");
      Expect(Segment.FindSamples(Data(@"\000026random",enc))==0,"ECI unrelated sample");
    }
+   for(int i=0;i<TestCodes.Text.Length;i++){
+    var be=Encoding.BigEndianUnicode.GetBytes(TestCodes.Text[i]);
+    var le=Encoding.Unicode.GetBytes(TestCodes.Text[i]);
+    Expect(Segment.FindSamples(new byte[]{5,0x41}.Concat(be).ToArray())==(1<<i),"UTF-16BE after printable header");
+    Expect(Segment.FindSamples(new byte[]{5}.Concat(le).Concat(new byte[]{0x41,1}).ToArray())==(1<<i),"UTF-16LE before printable trailer");
+    Expect(Segment.FindSamples(new byte[]{5}.Concat(be.Skip(1)).ToArray())==0,"reject incomplete UTF-16 sample");
+   }
+   Expect(Segment.FindSamples(new byte[]{5,0x41}.Concat(Encoding.BigEndianUnicode.GetBytes("0001")).ToArray())==0,"keep trailing digit with BE header");
+   Expect(Segment.FindSamples(new byte[]{5}.Concat(Encoding.Unicode.GetBytes("1000")).Concat(new byte[]{0x41}).ToArray())==0,"keep leading digit with LE trailer");
+   foreach(var prefix in new[]{"]Q2",@"\000026"}){
+    var partial=Encoding.Unicode.GetBytes(prefix+"00");
+    Expect(Segment.FindSamples(new byte[]{5}.Concat(partial).Concat(new byte[]{0x30}).ToArray())==0,"do not mix byte orders after "+prefix);
+    Expect(Segment.FindSamples(new byte[]{5,0x41}.Concat(Encoding.BigEndianUnicode.GetBytes(prefix+"000")).ToArray())==1,"BE prefix after header "+prefix);
+   }
   }
   static Action<byte[]> OpenChannel(ProbeRun run,int channel){
    var flags=priv|BindingFlags.Public;

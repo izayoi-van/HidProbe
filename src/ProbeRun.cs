@@ -51,8 +51,13 @@ namespace HidProbe
             // 测试码都在可打印 ASCII 范围。一次取完整的 UTF-16 字符串，兼容两种字节序和不同包头长度。
             foreach (Match m in Regex.Matches(text, @"[\x20-\x7E](?:\x00[\x20-\x7E]){2,}")) {
                 int end = m.Index + m.Length;
-                if ((m.Index > 0 && text[m.Index - 1] == '\0') || (end < text.Length && text[end] == '\0'))
-                    mask |= TextHits(m.Value.Replace("\0", ""));
+                string value = m.Value.Replace("\0", "");
+                int hits = TextHits(value);
+                // Keep digit boundaries. If neither end has a zero, omit the unpaired header (BE) or trailer (LE).
+                // 保留整段数字边界。两端都缺零字节时，分别去掉大端包头或小端包尾的单个字节。
+                if (hits != 0 && (m.Index == 0 || text[m.Index - 1] != '\0') && (end == text.Length || text[end] != '\0'))
+                    hits &= TextHits(value.Substring(1)) | TextHits(value.Substring(0, value.Length - 1));
+                mask |= hits;
             }
             return mask;
         }
