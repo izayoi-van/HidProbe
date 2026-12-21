@@ -338,22 +338,41 @@ namespace HidProbe {
      Expect(Segment.FindSamples(Data(@"\000026random",enc))==0,"ECI unrelated sample");
    }
   }
+  static Action<byte[]> OpenChannel(ProbeRun run,int channel){
+   var flags=priv|BindingFlags.Public;
+   var closure=typeof(ProbeRun).GetNestedTypes(BindingFlags.NonPublic).First(t=>t.GetMethods(flags).Any(m=>m.Name.Contains("<Listen>") && m.GetParameters().Any(p=>p.ParameterType==typeof(byte[]))));
+   object capture=Activator.CreateInstance(closure,true);
+   foreach(var f in closure.GetFields(flags)){
+    if(f.FieldType==typeof(ProbeRun))f.SetValue(capture,run);
+    if(f.FieldType==typeof(int))f.SetValue(capture,channel);
+   }
+   var callbacks=closure.GetMethods(flags).Where(m=>m.Name.Contains("<Listen>"));
+   callbacks.Single(m=>m.GetParameters().Length==0).Invoke(capture,null);
+   var packet=callbacks.Single(m=>m.GetParameters().Any(p=>p.ParameterType==typeof(byte[])));
+   return data=>packet.Invoke(capture,new object[]{data});
+  }
   static void TestRaw(){
+   foreach(bool raw in new[]{true,false}){
+    var multi=new ProbeRun(Port(Target(),Target(col:"COL02")),raw);
+    Set(multi,"stop",new ManualResetEvent(false));
+    var first=OpenChannel(multi,1);
+    first(Data("early"));
+    Expect(multi.Phase==(raw?0:-1) && multi.Count==(raw?1:0),"only raw capture starts with the first reader");
+    var second=OpenChannel(multi,2);
+    second(Data("later"));
+    Expect(multi.Phase==0 && multi.Count==(raw?2:1),"second reader preserves raw data and starts scan baseline");
+    multi.RequestStop("stop");Set(multi,"ended",2);multi.Tick();
+    if(raw)Expect(multi.Recent.First().Contains("early") && multi.Recent.Last().Contains("later"),"retain reports from both readers");
+    else Expect(!multi.Report().Contains("early") && multi.Report().Contains("later"),"scan ignores reports before baseline");
+   }
    foreach(int qty in new[]{0,3,300}){
     var run=new ProbeRun(Port(Target("generic","MI_04","",0x1234,0xABCD)),true);
-    Set(run,"Ready",1);Set(run,"openedOrFailed",1);Set(run,"stop",new ManualResetEvent(false));
-    Begin(run,0);
+    Set(run,"stop",new ManualResetEvent(false));
+    var callback=OpenChannel(run,1);
     run.Segments[0].Started=-ProbeRun.BaselineMs;
     run.Tick();Expect(run.Phase==0,"raw mode should not advance baseline");
     run.Confirm();Expect(run.Phase==0 && !run.Segments[0].Confirmed,"raw mode ignores QR confirmation");
-    var closure=typeof(ProbeRun).GetNestedTypes(BindingFlags.NonPublic).First(t=>t.GetMethods(priv|BindingFlags.Public).Any(m=>m.Name.Contains("<Listen>") && m.GetParameters().Any(p=>p.ParameterType==typeof(byte[]))));
-    var callback=closure.GetMethods(priv|BindingFlags.Public).First(m=>m.Name.Contains("<Listen>") && m.GetParameters().Any(p=>p.ParameterType==typeof(byte[])));
-    object capture=Activator.CreateInstance(closure,true);
-    foreach(var f in closure.GetFields(priv|BindingFlags.Public)){
-      if(f.FieldType==typeof(ProbeRun))f.SetValue(capture,run);
-      if(f.FieldType==typeof(int))f.SetValue(capture,1);
-    }
-    for (int i=0;i<qty;i++) callback.Invoke(capture,new object[]{Data("digit_"+i)});
+    for (int i=0;i<qty;i++) callback(Data("digit_"+i));
     Expect(run.Recent.Count==Math.Min(qty,120),"raw ring length");
     if(qty>120) Expect(run.Recent.First().Contains("digit_180") && run.Recent.Last().Contains("digit_299"),"raw newest retained");
     run.RequestStop("manual raw stop");Set(run,"ended",1);run.Tick();

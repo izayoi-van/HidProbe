@@ -200,7 +200,9 @@ namespace HidProbe
                         Ready++;
                         channelCounts[channel] = 0;
                         Log(Pair($"Reading HID-{channel}.", $"HID-{channel} 已开始读取。", $"HID-{channel} 已開始讀取。"));
-                        if (openedOrFailed == Eligible) BeginPhase(0);
+                        // Raw reports start with the first reader. Scans need a shared idle baseline.
+                        // 原始模式从首个集合就绪时收包，扫码模式等待所有集合再统一静置。
+                        if (Raw ? Ready == 1 : openedOrFailed == Eligible) BeginPhase(0);
                     }
                 }, delegate(byte[] packet) {
                     lock (this) {
@@ -227,7 +229,7 @@ namespace HidProbe
             } finally {
                 lock (this) {
                     ended++;
-                    if (!reading && !Stopping && ++openedOrFailed == Eligible && Ready > 0)
+                    if (!reading && !Stopping && ++openedOrFailed == Eligible && !Raw && Ready > 0)
                         BeginPhase(0);
                     Log(Pair($"HID-{channel} stopped.", $"HID-{channel} 已停止。", $"HID-{channel} 已停止。"));
                 }
@@ -258,7 +260,7 @@ namespace HidProbe
                 else if (Elapsed > MaxMs) RequestStop(Raw ?
                     Pair("Two-minute capture limit reached", "已达到 2 分钟采集时限", "已達 2 分鐘擷取時限") :
                     Pair("Test timed out before all steps were complete", "检测超时，未完成全部步骤", "檢測逾時，尚未完成所有步驟"));
-                else if (Phase < 0 && Elapsed >= 8000) RequestStop(Pair("Timed out opening the interface",
+                else if (openedOrFailed < Eligible && Elapsed >= 8000) RequestStop(Pair("Timed out opening the interface",
                     "打开接口超时", "開啟介面逾時"));
                 else if (!Raw && Phase == 0 && InPhase >= BaselineMs) BeginPhase(1);
             }
