@@ -2,6 +2,7 @@
 using System.IO;
 using System.IO.Pipes;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
 using System.Text;
@@ -171,6 +172,12 @@ namespace HidProbe {
   }
   static void Begin(ProbeRun run,int phase){
     typeof(ProbeRun).GetMethod("BeginPhase",priv).Invoke(run,new object[]{phase});
+  }
+  static void SetElapsed(ProbeRun run,int ms){
+   // Advance a stopped .NET Framework stopwatch without waiting two minutes.
+   var clock=(Stopwatch)typeof(ProbeRun).GetField("clock",priv).GetValue(run);
+   typeof(Stopwatch).GetField("elapsed",priv).SetValue(clock,Stopwatch.Frequency*(2L*ms+1)/2000);
+   Expect(run.Elapsed==ms,"simulated elapsed time");
   }
   static byte[] Data(string sample,Encoding coding=null){
     return new byte[]{5}.Concat((coding??Encoding.ASCII).GetBytes(sample)).Concat(new byte[]{0,0}).ToArray();
@@ -394,6 +401,41 @@ namespace HidProbe {
    var packet=callbacks.Single(m=>m.GetParameters().Any(p=>p.ParameterType==typeof(byte[])));
    return data=>packet.Invoke(capture,new object[]{data});
   }
+  static void TestTimeLimit(){
+   foreach(bool raw in new[]{true,false}){
+    var run=new ProbeRun(Port(Target()),raw);
+    Set(run,"stop",new ManualResetEvent(false));
+    var packet=OpenChannel(run,1);
+    if(!raw)Begin(run,1);
+    SetElapsed(run,ProbeRun.MaxMs-1);packet(Data("before"));
+    Expect(!run.Stopping && run.Count==1,"accept report just before cutoff");
+    SetElapsed(run,ProbeRun.MaxMs);packet(Data("000"));
+    Expect(run.Stopping && run.Count==1 && run.Segments[1].Matches==0,"exclude report at cutoff without UI tick");
+    Set(run,"ended",1);run.Tick();
+    Expect(run.Finished && !run.ReadFailed && run.Report().Contains(raw?"采集时限":"检测超时"),"timeout reason");
+   }
+   var scan=Scan(Target());
+   Set(scan,"stop",new ManualResetEvent(false));OpenChannel(scan,1);Begin(scan,3);
+   SetElapsed(scan,ProbeRun.MaxMs+1000);scan.Confirm();
+   Expect(scan.Stopping && !scan.Segments[3].Confirmed,"late confirmation cannot complete the test");
+   Set(scan,"ended",1);scan.Tick();
+   var idle=new ProbeRun(Port(Target()),true);
+   var stop=new ManualResetEvent(false);
+   Set(idle,"stop",stop);OpenChannel(idle,1);SetElapsed(idle,ProbeRun.MaxMs);
+   typeof(ProbeRun).GetMethod("OnCaptureLimit",priv).Invoke(idle,new object[]{null});
+   Expect(idle.Stopping && stop.WaitOne(0),"wake idle reader without UI tick");
+   Set(idle,"ended",1);idle.Tick();
+   var lateStop=new ProbeRun(Port(Target()),true);
+   Set(lateStop,"stop",new ManualResetEvent(false));OpenChannel(lateStop,1);
+   SetElapsed(lateStop,ProbeRun.MaxMs);lateStop.RequestStop("manual",byUser:true);
+   Set(lateStop,"ended",1);lateStop.Tick();
+   Expect(lateStop.Report().Contains("采集时限") && !lateStop.Report().Contains("manual"),"late manual stop keeps timeout reason");
+   var interrupted=Scan(Target());
+   Set(interrupted,"stop",new ManualResetEvent(false));OpenChannel(interrupted,1);
+   Set(interrupted,"ended",1);Set(interrupted,"failures",1);SetElapsed(interrupted,ProbeRun.MaxMs);
+   interrupted.Tick();
+   Expect(interrupted.ReadFailed && interrupted.Report().Contains("读取中断"),"preserve failure before delayed tick");
+  }
   static void TestRaw(){
    foreach(bool raw in new[]{true,false}){
     var multi=new ProbeRun(Port(Target(),Target(col:"COL02")),raw);
@@ -530,7 +572,7 @@ namespace HidProbe {
   }
   public static int Main(){
     TestPreferences();TestLanguage();TestFiltering();TestAbi();TestPhases();TestBytes();TestMore();
-    TestSelection();TestRaw();
+    TestSelection();TestRaw();TestTimeLimit();
     for(int i=0;i<8;i++)Pipe(i);
     Console.WriteLine("Total="+n+" failures="+failed);
     return failed;

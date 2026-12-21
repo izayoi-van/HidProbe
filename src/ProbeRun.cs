@@ -122,6 +122,7 @@ namespace HidProbe
         private readonly List<LocalizedText> events = new List<LocalizedText>();
         private readonly Stopwatch clock = new Stopwatch();
         private ManualResetEvent stop;
+        private Timer captureLimit;
         private int openedOrFailed, ended, failures;
         private bool stoppedByUser;
         private readonly LocalizedText blocked;
@@ -177,6 +178,7 @@ namespace HidProbe
             if (Blocked != null || Busy || Finished) return;
             stop = new ManualResetEvent(false);
             clock.Start();
+            captureLimit = new Timer(OnCaptureLimit, null, MaxMs, Timeout.Infinite);
             var name = Port.NameText;
             Log(Pair("Opening " + name.En + " for shared, read-only access.",
                 "打开 " + name.Zh + "，只读、共享访问。", "以唯讀、共用模式開啟 " + name.Tw + "。"));
@@ -201,7 +203,7 @@ namespace HidProbe
             try {
                 device.Read(stop, delegate {
                     lock (this) {
-                        if (Stopping) return;
+                        if (Stopping || StopIfExpired(Elapsed)) return;
                         reading = true;
                         openedOrFailed++;
                         Ready++;
@@ -213,16 +215,17 @@ namespace HidProbe
                     }
                 }, delegate(byte[] packet) {
                     lock (this) {
-                        if (Stopping || Phase < 0) return;
+                        long now = Elapsed;
+                        if (Stopping || StopIfExpired(now) || Phase < 0) return;
                         int count;
                         channelCounts.TryGetValue(channel, out count);
                         channelCounts[channel] = count + 1;
                         if (Raw) {
-                            string line = Segment.FormatPacket(channel, Elapsed, packet);
+                            string line = Segment.FormatPacket(channel, now, packet);
                             rawCount++;
                             if (Recent.Count == 120) Recent.Dequeue();
                             Recent.Enqueue(line);
-                        } else Segments[Phase].Record(Phase, channel, Elapsed, packet);
+                        } else Segments[Phase].Record(Phase, channel, now, packet);
                     }
                 });
             } catch (Exception e) {
@@ -257,17 +260,39 @@ namespace HidProbe
             }
         }
 
+        // Wake idle readers even when the UI cannot dispatch its timer. The stopwatch sets the cutoff.
+        // 界面无法处理计时消息时也要结束挂读，截止时间以秒表为准。
+        private void OnCaptureLimit(object state)
+        {
+            lock (this) {
+                if (!Busy || Stopping || ended == Eligible) return;
+                long now = Elapsed;
+                if (!StopIfExpired(now)) captureLimit.Change(MaxMs - (int)now, Timeout.Infinite);
+            }
+        }
+
+        private LocalizedText LimitReason()
+        {
+            return Raw ?
+                Pair("Two-minute capture limit reached", "已达到 2 分钟采集时限", "已達 2 分鐘擷取時限") :
+                Pair("Test timed out before all steps were complete", "检测超时，未完成全部步骤", "檢測逾時，尚未完成所有步驟");
+        }
+
+        private bool StopIfExpired(long now)
+        {
+            if (now < MaxMs) return false;
+            RequestStop(LimitReason());
+            return true;
+        }
+
         internal void Tick()
         {
             if (!Busy) return;
-            if (!Stopping) {
-                if (ended == Eligible) RequestStop(Ready == 0 ?
-                    Pair("Failed to open or start reading", "打开或挂读失败", "無法開啟介面或開始讀取") :
-                    Pair("Read interrupted", "读取中断", "讀取中斷"));
-                else if (Elapsed > MaxMs) RequestStop(Raw ?
-                    Pair("Two-minute capture limit reached", "已达到 2 分钟采集时限", "已達 2 分鐘擷取時限") :
-                    Pair("Test timed out before all steps were complete", "检测超时，未完成全部步骤", "檢測逾時，尚未完成所有步驟"));
-                else if (openedOrFailed < Eligible && Elapsed >= 8000) RequestStop(Pair("Timed out opening the interface",
+            if (!Stopping && ended == Eligible) RequestStop(Ready == 0 ?
+                Pair("Failed to open or start reading", "打开或挂读失败", "無法開啟介面或開始讀取") :
+                Pair("Read interrupted", "读取中断", "讀取中斷"));
+            if (!Stopping && !StopIfExpired(Elapsed)) {
+                if (openedOrFailed < Eligible && Elapsed >= 8000) RequestStop(Pair("Timed out opening the interface",
                     "打开接口超时", "開啟介面逾時"));
                 else if (!Raw && Phase == 0 && InPhase >= BaselineMs) BeginPhase(1);
             }
@@ -282,7 +307,7 @@ namespace HidProbe
 
         internal void Confirm()
         {
-            if (Raw || !Busy || Stopping || Phase < 1 || InPhase < MinimumSampleMs) return;
+            if (Raw || !Busy || Stopping || StopIfExpired(Elapsed) || Phase < 1 || InPhase < MinimumSampleMs) return;
             Segments[Phase].Confirmed = true;
             string code = TestCodes.Text[Phase - 1];
             Log(Pair("User confirmed scan of " + code, "用户确认已扫 " + code, "使用者確認已掃描 " + code));
@@ -293,8 +318,14 @@ namespace HidProbe
         internal void RequestStop(LocalizedText why, bool byUser = false)
         {
             if (!Busy || Stopping) return;
-            if (Phase >= 0) Segments[Phase].Ended = Elapsed;
+            long now = Elapsed;
+            if (byUser && now >= MaxMs) {
+                why = LimitReason();
+                byUser = false;
+            }
+            if (Phase >= 0) Segments[Phase].Ended = now;
             Stopping = true;
+            captureLimit?.Dispose();
             stoppedByUser = byUser;
             reason = why;
             Log(Pair("Stopped. " + why?.En, "停止检测。" + why?.Zh, "停止檢測。" + why?.Tw));
