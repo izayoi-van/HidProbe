@@ -346,7 +346,8 @@ namespace HidProbe
                                     "无法读取 HID 接口，请检查设备", "無法讀取 HID 介面，請檢查裝置", error);
                         }
 
-                        int count;
+                        int count, readError = 0;
+                        bool cancelled;
                         try
                         {
                             if (!started)
@@ -359,12 +360,15 @@ namespace HidProbe
                         }
                         finally
                         {
-                            if (!complete)
-                                CancelIoEx(file, block);
-                            if (!GetOverlappedResult(file, block, out count, true) && complete)
-                                throw Failure("HID read interrupted. Check the device connection",
-                                    "HID 读取中断，请检查设备连接", "HID 讀取中斷，請檢查裝置連線", Marshal.GetLastWin32Error());
+                            cancelled = !complete && CancelIoEx(file, block);
+                            if (!GetOverlappedResult(file, block, out count, true))
+                                readError = Marshal.GetLastWin32Error();
                         }
+                        // Stop and disconnect can race. Ignore only our own ERROR_OPERATION_ABORTED.
+                        // 停止和断线可能同时发生，仅忽略主动取消产生的 ERROR_OPERATION_ABORTED。
+                        if (readError != 0 && !(cancelled && readError == 995))
+                            throw Failure("HID read interrupted. Check the device connection",
+                                "HID 读取中断，请检查设备连接", "HID 讀取中斷，請檢查裝置連線", readError);
                         if (!complete || stop.WaitOne(0))
                             return;
                         if (count <= 0 || count > InputSize)

@@ -456,7 +456,11 @@ namespace HidProbe {
     var thread=new Thread(new ThreadStart(delegate{
      try{
       typeof(HidTarget).GetMethod("ReadReports",priv).Invoke(mock,new object[]{file,stop,
-        new Action(delegate{calls++;ready.Set();if(mode==5)throw new InvalidOperationException("READY");}),
+        new Action(delegate{
+         calls++;ready.Set();
+         if(mode==5)throw new InvalidOperationException("READY");
+         if(mode==7 && !stop.WaitOne(3000))throw new TimeoutException("stop after disconnect");
+        }),
         new Action<byte[]>(bytes=>{list.Add(bytes);got.Set();if(mode==6)throw new InvalidOperationException("REPORT");})});
      }
      catch(TargetInvocationException e){error=e.InnerException;}
@@ -483,11 +487,12 @@ namespace HidProbe {
        if(mode==6)break;
       }
     }
-    if(mode==3)server.Disconnect();else stop.Set();
+    if(mode==3 || mode==7)server.Disconnect();
+    if(mode!=3)stop.Set();
     bool done=thread.Join(4000);Expect(done,"deterministic thread exit");
     if(!done) {stop.Set();throw new Exception("pipe timeout");}
     Expect(calls==1,"ready once");
-    if(mode==3)Expect(error is IOException,"unplug pipe");
+    if(mode==3 || mode==7)Expect(error is IOException,"unplug pipe even when stop is signaled");
     else if(mode==5||mode==6)Expect(error is InvalidOperationException,"callback failure");else Expect(error==null,"no unexpected pipe errors");
     if(mode==2)Expect(list.Count==0,"idle stop");
     Console.WriteLine("Pipe case "+mode+" report count="+list.Count+", error="+(error==null?"none":error.Message));
@@ -496,7 +501,7 @@ namespace HidProbe {
   public static int Main(){
     TestPreferences();TestLanguage();TestFiltering();TestAbi();TestPhases();TestBytes();TestMore();
     TestSelection();TestRaw();
-    for(int i=0;i<7;i++)Pipe(i);
+    for(int i=0;i<8;i++)Pipe(i);
     Console.WriteLine("Total="+n+" failures="+failed);
     return failed;
   }
